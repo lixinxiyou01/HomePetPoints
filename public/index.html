@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>神兽成长积分</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#ff7a59" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="神兽成长积分" />
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/css/style.css?v=20261122e" />
+</head>
+<body>
+  <div id="app">
+    <div id="loading" class="center-loading">加载中…</div>
+  </div>
+  <div id="ptr" class="ptr"><span class="ptr-spin"></span><span class="ptr-txt">下拉刷新</span></div>
+  <div id="toast" class="toast"></div>
+  <div id="modal" class="modal-mask hidden">
+    <div class="modal-box">
+      <div id="modal-title" class="modal-title"></div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+  <script>
+    /* 前端构建版本：用于确认浏览器加载的是最新脚本（登录页底部会显示） */
+    window.HPP_BUILD = '20261122e';
+    /* 全局异常兜底：任何脚本错误都给出可见提示，避免"点了没反应也没有报错" */
+    (function () {
+      var shown = 0;
+      function report(msg) {
+        if (shown >= 3) return;
+        shown++;
+        var t = document.getElementById('toast');
+        if (t) {
+          t.textContent = '页面脚本错误：' + msg;
+          t.classList.add('show');
+          setTimeout(function () { t.classList.remove('show'); }, 5000);
+        }
+        if (window.console) console.error('[HPP]', msg);
+      }
+      window.addEventListener('error', function (e) {
+        report((e && e.message) ? e.message : '未知错误');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        report(r ? (r.message || String(r)) : '未处理的异步错误');
+      });
+    })();
+  </script>
+  <script src="/js/zodiac.js?v=20261115a"></script>
+  <script src="/js/vendor/sortable.min.js?v=20261024dg"></script>
+  <script src="/js/app.js?v=20261122e"></script>
+</body>
+</html>

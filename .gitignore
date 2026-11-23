@@ -1,0 +1,26 @@
+# 本地 Python 图片生成环境与中间素材（非运行时依赖，体积数百 MB）
+.venv-rembg/
+_stagegen/
+_suitgen/
+_itemgen/
+assets-src/
+
+# 本机工作记录 / 运行日志 / 数据库备份
+.workbuddy/
+log/
+*.log
+db/backup/
+
+# 依赖与编辑器临时文件
+node_modules/
+__pycache__/
+*.pyc
+*.swp
+.DS_Store
+Thumbs.db
+
+# 调试/截图用的临时页面与脚本
+_tmp-*
+public/_shot*.html
+public/_viz*.html
+tools/_tmp-*

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>宠物形象预览（14 只）</title>
+  <link rel="stylesheet" href="/css/style.css?v=20261024l" />
+  <style>
+    body { padding: 0 0 60px; }
+    .pv-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; background: rgba(255,255,255,.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .pv-bar a.btn { text-decoration: none; }
+    .pv-bar .bv { font-weight: 900; color: var(--primary-d); font-size: 14.5px; letter-spacing: .5px; white-space: nowrap; }
+    .pv-head { text-align: center; padding: 34px 16px 10px; }
+    .pv-head h1 { margin: 0; font-size: 26px; color: var(--primary-d); letter-spacing: 1px; }
+    .pv-head p { color: var(--muted); margin: 8px 0 0; font-size: 14px; }
+    .pv-tip { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .pv-grid { max-width: 1180px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .pcard { background: #fff; border-radius: 20px; box-shadow: var(--shadow); padding: 14px 14px 10px; }
+    .pcard-title { font-weight: 900; font-size: 16px; display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+    .pcard-title span { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .pstages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .pcell { text-align: center; border-radius: 14px; padding: 4px 2px 6px; background: linear-gradient(180deg,#f7faff,#fff5f7); }
+    .pcell .pet-stage { width: 100%; height: 108px; margin: 0 auto; cursor: pointer; }
+    .pcell .plabel { font-size: 12px; color: #6a7280; font-weight: 800; margin-top: 2px; }
+    .pcell .plabel em { font-style: normal; color: var(--muted); font-weight: 600; }
+    .pv-foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 26px; }
+  </style>
+</head>
+<body>
+  <div class="pv-bar">
+    <a class="btn btn-ghost btn-sm" href="/">← 返回应用</a>
+    <span class="bv">宠物形象预览</span>
+    <button class="btn btn-danger btn-sm" id="pv_logout">🚪 退出登录</button>
+  </div>
+  <div class="pv-head">
+    <h1>🐲 宠物形象预览</h1>
+    <p>呆萌毛绒风 · 幼年 → 少年 → 成年 三阶段独立立绘</p>
+  </div>
+  <div class="pv-tip">点击任意宠物可触发「抚摸」反馈动效（爱心 + 弹跳）</div>
+  <div class="pv-grid" id="grid"></div>
+  <div class="pv-foot">3D 立绘：public/assets/pets/3d/ · 幼年 -1 / 少年 原图 / 成年 -3，体型比例随阶段变化</div>
+  <div id="toast" class="toast"></div>
+
+  <script src="/js/zodiac.js?v=20261115a"></script>
+  <script>
+    /* 预览页退出登录：清本地会话 → 通知后端 → 回登录页 */
+    document.getElementById('pv_logout').addEventListener('click', function () {
+      var token = null;
+      try { token = JSON.parse(localStorage.getItem('hpp_store') || '{}').token || null; } catch (e) {}
+      try { localStorage.removeItem('hpp_store'); } catch (e) {}
+      if (token) {
+        fetch('/api/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } }).catch(function () {});
+      }
+      location.replace('/#/login');
+    });
+  </script>
+  <script>
+    (function () {
+      const Z = window.Zodiac;
+      const NAMES = { rat:'子鼠·机灵', ox:'丑牛·憨憨', tiger:'寅虎·威风', rabbit:'卯兔·软糯', dragon:'辰龙·星辰', snake:'巳蛇·灵动', horse:'午马·追风', goat:'未羊·棉花', monkey:'申猴·顽皮', rooster:'酉鸡·喔喔', dog:'戌狗·豆豆', pig:'亥猪·粉粉', unicorn:'独角兽·闪闪', panda:'熊猫·团团', moonfox:'月影灵狐' };
+      const STAGE = { 1:'幼年', 2:'少年', 3:'成年' };
+      const SUF = { 1:'-1', 2:'', 3:'-3' };
+      const grid = document.getElementById('grid');
+      Z.species.forEach((sp) => {
+        const card = document.createElement('div');
+        card.className = 'pcard';
+        let cells = '';
+        [1,2,3].forEach((st) => {
+          cells += `<div class="pcell">
+            <div class="pet-stage" data-sp="${sp}">
+              <div class="pet-canvas">
+                <div class="pet-3d-wrap stage-${st}">
+                  <span class="pet-aura"></span>
+                  <img class="pet-3d" src="/assets/pets/3d/${sp}${SUF[st]}.png" data-species="${sp}" data-stage="${st}" alt="" draggable="false" />
+                </div>
+              </div>
+              <div class="fx-layer"></div>
+            </div>
+            <div class="plabel">${STAGE[st]} <em>Lv.${st===1?'1-4':st===2?'5-9':'10'}</em></div>
+          </div>`;
+        });
+        card.innerHTML = `<div class="pcard-title">${NAMES[sp]} <span>${sp}</span></div><div class="pstages">${cells}</div>`;
+        grid.appendChild(card);
+      });
+
+      // 图片缺失时回退到 SVG 绘制
+      grid.addEventListener('error', (e) => {
+        const img = e.target;
+        if (img && img.classList && img.classList.contains('pet-3d') && window.Zodiac) {
+          img.parentNode.innerHTML = '<span class="pet-aura"></span>' + window.Zodiac.svg(img.dataset.species, Number(img.dataset.stage) || 1);
+        }
+      }, true);
+
+      // 点击触发抚摸动效
+      grid.addEventListener('click', (e) => {
+        const stage = e.target.closest('.pet-stage');
+        if (!stage) return;
+        stage.classList.remove('anim-pat');
+        void stage.offsetWidth;
+        stage.classList.add('anim-pat');
+        setTimeout(() => stage.classList.remove('anim-pat'), 950);
+        const fx = stage.querySelector('.fx-layer');
+        for (let i = 0; i < 6; i++) {
+          const p = document.createElement('span');
+          p.className = 'fx-particle';
+          p.textContent = '💗';
+          p.style.left = (32 + Math.random() * 36) + '%';
+          p.style.animationDelay = (Math.random() * 0.3) + 's';
+          fx.appendChild(p);
+          setTimeout(() => p.remove(), 1400);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

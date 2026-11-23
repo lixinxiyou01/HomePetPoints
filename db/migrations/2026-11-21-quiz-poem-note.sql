@@ -1,0 +1,126 @@
+-- 古诗题「大意」字段（2026-11-21）
+-- 给 quiz_poem 增加 note 列并写入 111 首必背古诗的现代汉语大意。
+-- 幂等：列存在则跳过；UPDATE 按 (title, author) 定位（同名同作者的两首再加首字条件），重复执行结果一致。
+USE homepet_points;
+
+SET @ddl := IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'quiz_poem' AND COLUMN_NAME = 'note') = 0,
+  'ALTER TABLE quiz_poem ADD COLUMN note VARCHAR(255) NOT NULL DEFAULT \'\' COMMENT \'一句大意（现代汉语转述，避开原句以防泄题）\' AFTER content',
+  'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+UPDATE quiz_poem SET note = '采莲的季节，荷叶一层层铺满水面，鱼儿在莲叶间游来游去。' WHERE title = '江南' AND author = '汉乐府';
+UPDATE quiz_poem SET note = '园里的葵菜朝露易干，春光一去不回；年轻时不努力，年老只能空悲伤。' WHERE title = '长歌行' AND author = '汉乐府';
+UPDATE quiz_poem SET note = '阴山脚下草原辽阔，天空像大帐篷笼着四野，风吹低草就露出成群牛羊。' WHERE title = '敕勒歌' AND author = '北朝民歌';
+UPDATE quiz_poem SET note = '白鹅弯着脖子朝天歌唱，白羽毛浮在绿水上，红脚掌拨开水波。' WHERE title = '咏鹅' AND author = '骆宾王';
+UPDATE quiz_poem SET note = '风吹落秋叶、催开春花，能掀起大浪、吹斜竹林——看不见却处处都在。' WHERE title = '风' AND author = '李峤';
+UPDATE quiz_poem SET note = '柳树像用碧玉打扮过的美人，细细的叶子像是被春风剪出来的。' WHERE title = '咏柳' AND author = '贺知章';
+UPDATE quiz_poem SET note = '年少离家、年老才回来，口音没变鬓发已白，孩子们见了笑着问：客人你是从哪里来。' WHERE title = '回乡偶书' AND author = '贺知章';
+UPDATE quiz_poem SET note = '黄河远远通向白云之间，孤城被群山环抱；羌笛声声埋怨，春风也吹不到这荒凉的关外。' WHERE title = '凉州词' AND author = '王之涣';
+UPDATE quiz_poem SET note = '太阳靠着山落下，河水奔向大海；想看得更远，就要再登高一层。' WHERE title = '登鹳雀楼' AND author = '王之涣';
+UPDATE quiz_poem SET note = '春天睡得香甜，醒来到处是鸟叫，才想起夜里风雨，不知打落多少花。' WHERE title = '春晓' AND author = '孟浩然';
+UPDATE quiz_poem SET note = '把船停在烟雾笼罩的小洲边，日落时思乡之情又起；原野空旷天比树还低，江水清得月近在人旁。' WHERE title = '宿建德江' AND author = '孟浩然';
+UPDATE quiz_poem SET note = '漂亮的杯子里斟满美酒，刚要喝，马上的琵琶声就催人上路；就算醉倒在沙场上也请别笑，自古出征的人能有几个活着回来。' WHERE title = '凉州词' AND author = '王翰';
+UPDATE quiz_poem SET note = '还是秦汉时的那轮明月和那道边关，远行守边的人却一直没能回来；只要有像李广那样的名将在，就不让敌骑越过阴山。' WHERE title = '出塞' AND author = '王昌龄';
+UPDATE quiz_poem SET note = '青海湖上长云遮暗了雪山，孤城远远望着玉门关；在黄沙里身经百战穿破了铠甲，不打败敌人绝不回还。' WHERE title = '从军行' AND author = '王昌龄';
+UPDATE quiz_poem SET note = '夜里冷雨洒遍江面直到吴地，天亮送走友人，只剩楚山孤零零；请转告亲友，我的心像玉壶中的冰一样纯净。' WHERE title = '芙蓉楼送辛渐' AND author = '王昌龄';
+UPDATE quiz_poem SET note = '空山里看不见人影，只听到说话的声音；夕阳照进深林，落在青苔上。' WHERE title = '鹿柴' AND author = '王维';
+UPDATE quiz_poem SET note = '独自在竹林深处边弹琴边长啸，没有人知道，只有月亮来陪伴。' WHERE title = '竹里馆' AND author = '王维';
+UPDATE quiz_poem SET note = '清晨的细雨润湿了路上的轻尘，柳色青青；再劝你喝一杯酒吧，出了关就没有老朋友了。' WHERE title = '送元二使安西' AND author = '王维';
+UPDATE quiz_poem SET note = '重阳节独自在他乡，想到兄弟们登高插茱萸，一定少了自己一个人。' WHERE title = '九月九日忆山东兄弟' AND author = '王维';
+UPDATE quiz_poem SET note = '夜里屋前的月光像霜，抬头看看月亮，低头就想起了家乡。' WHERE title = '静夜思' AND author = '李白';
+UPDATE quiz_poem SET note = '小时候不认识月亮，把它当成洁白的玉盘，又疑心是仙镜飞在天上。' WHERE title = '古朗月行' AND author = '李白';
+UPDATE quiz_poem SET note = '香炉峰上升起淡紫的烟雾，瀑布从高处直落，像银河从天而降。' WHERE title = '望庐山瀑布' AND author = '李白';
+UPDATE quiz_poem SET note = '临走忽然听到岸边有人唱歌送别，才知道是朋友来了；潭水再深，也比不上这份情谊。' WHERE title = '赠汪伦' AND author = '李白';
+UPDATE quiz_poem SET note = '鸟儿飞尽，云也慢慢散去，只剩下我和这座山，彼此相看总不厌倦。' WHERE title = '独坐敬亭山' AND author = '李白';
+UPDATE quiz_poem SET note = '老朋友在繁花三月东下扬州，孤帆的影子消失在碧空尽头，只看见江水一直流向天边。' WHERE title = '黄鹤楼送孟浩然之广陵' AND author = '李白';
+UPDATE quiz_poem SET note = '清晨从彩云间的城出发，一天顺流到千里之外，猿声还在耳边，小船已驶过重重大山。' WHERE title = '早发白帝城' AND author = '李白';
+UPDATE quiz_poem SET note = '白发长得像有三千丈，都因为愁绪这样长；对着镜子不明白，这满头秋霜是哪里来的。' WHERE title = '秋浦歌' AND author = '李白';
+UPDATE quiz_poem SET note = '天门山被江水从中间劈开，两边的青山面对面立着，一片孤帆从太阳那边驶来。' WHERE title = '望天门山' AND author = '李白';
+UPDATE quiz_poem SET note = '满天黄云遮得太阳昏暗，北风里大雁飞、大雪纷纷；不要愁前路没有知己，天下谁不认识你呢。' WHERE title = '别董大' AND author = '高适';
+UPDATE quiz_poem SET note = '忽然听说官军收复失地，眼泪洒满衣裳；回头看妻儿也没了愁容，胡乱卷起诗书欢喜得要发狂；白天放声高歌、纵情饮酒，想着正好结伴回乡，顺着峡江一路东下，穿过巫峡，再到襄阳奔向洛阳。' WHERE title = '闻官军收河南河北' AND author = '杜甫';
+UPDATE quiz_poem SET note = '黄鹂在柳间鸣叫，白鹭飞向青天，窗外是积雪的西岭，门前停着远来的船。' WHERE title = '绝句' AND author = '杜甫';
+UPDATE quiz_poem SET note = '城里的管弦声天天不断，一半随江风飘散、一半升入云端；这样的曲子只该天上才有，人间能听到几回。' WHERE title = '赠花卿' AND author = '杜甫';
+UPDATE quiz_poem SET note = '当年常在权贵宅第里听到你的歌唱，如今在江南落花的时节又遇见你。' WHERE title = '江南逢李龟年' AND author = '杜甫';
+UPDATE quiz_poem SET note = '好雨知道时节，随着春风在夜里悄悄落下，无声地滋润万物；天亮看那花丛，湿漉漉的格外鲜艳。' WHERE title = '春夜喜雨' AND author = '杜甫';
+UPDATE quiz_poem SET note = '小路边开满鲜花，多得把枝条都压弯了；蝴蝶舍不得走，黄莺自在地叫。' WHERE title = '江畔独步寻花' AND author = '杜甫';
+UPDATE quiz_poem SET note = '日落时山路显得更远，天寒中茅屋更显清贫；夜里听到柴门外狗叫，是主人冒着风雪回来了。' WHERE title = '逢雪宿芙蓉山主人' AND author = '刘长卿';
+UPDATE quiz_poem SET note = '群山被大雪覆盖，天上不见飞鸟，路上不见行人，只有一位老翁在寒冷的江上独自垂钓。' WHERE title = '江雪' AND author = '柳宗元';
+UPDATE quiz_poem SET note = '在松树下向小童打听，他说师父采药去了，就在山里，云雾太深不知在哪儿。' WHERE title = '寻隐者不遇' AND author = '贾岛';
+UPDATE quiz_poem SET note = '月亮落下、乌鸦啼叫、天降寒霜，江边渔火点点；城外古寺半夜的钟声，一直传到客船上。' WHERE title = '枫桥夜泊' AND author = '张继';
+UPDATE quiz_poem SET note = '山前面白鹭飞翔，桃花盛开、江水上涨，鳜鱼正肥；戴着斗笠披着蓑衣，风斜雨细也不急着回家。' WHERE title = '渔歌子' AND author = '张志和';
+UPDATE quiz_poem SET note = '暮春的长安处处飞花，东风吹斜了宫中的柳枝；天黑时宫里传出蜡烛，权贵人家飘出轻烟。' WHERE title = '寒食' AND author = '韩翃';
+UPDATE quiz_poem SET note = '最爱涧边幽静的青草，黄鹂在树深处鸣叫；傍晚春潮带着雨来得急，荒僻的渡口无人，小船独自横在江上。' WHERE title = '滁州西涧' AND author = '韦应物';
+UPDATE quiz_poem SET note = '夜里没有月光，大雁受惊高飞，敌军首领趁夜逃跑；正要率轻骑追赶，大雪已落满弓刀。' WHERE title = '塞下曲' AND author = '卢纶';
+UPDATE quiz_poem SET note = '母亲为将要远行的儿子缝衣服，针脚缝得又密又牢，儿女的一点心意难报母亲深厚的恩情。' WHERE title = '游子吟' AND author = '孟郊';
+UPDATE quiz_poem SET note = '柳色青青、江水平缓，听见江上传来情郎的歌声；东边出太阳、西边在下雨，说是没晴却又有晴。' WHERE title = '竹枝词' AND author = '刘禹锡';
+UPDATE quiz_poem SET note = '桥边长满野草野花，巷口照着夕阳；当年豪门檐下的燕子，如今飞进普通百姓家。' WHERE title = '乌衣巷' AND author = '刘禹锡';
+UPDATE quiz_poem SET note = '湖光与秋月相映，湖面平静得像没磨过的镜子；远望君山，像银盘里放着一只青螺。' WHERE title = '望洞庭' AND author = '刘禹锡';
+UPDATE quiz_poem SET note = '黄河曲折万里带着泥沙，风浪淘洗从天涯而来；如今一路向上直到银河，一起去到牛郎织女的家。' WHERE title = '浪淘沙' AND author = '刘禹锡';
+UPDATE quiz_poem SET note = '原野上的草一年一枯一荣，被野火烧过也烧不尽，春风一吹又长得满地都是。' WHERE title = '赋得古原草送别' AND author = '白居易';
+UPDATE quiz_poem SET note = '小孩撑着小船悄悄去采白莲，不懂得遮掩行踪，水面的浮萍被划开一道痕。' WHERE title = '池上' AND author = '白居易';
+UPDATE quiz_poem SET note = '江南的风景从前就很熟悉：太阳出来时江边的花红得耀眼，春天江水绿得像蓝草。' WHERE title = '忆江南' AND author = '白居易';
+UPDATE quiz_poem SET note = '小孩学钓鱼，侧身坐在草丛里；有人问路，他远远地摆手，怕惊跑了鱼。' WHERE title = '小儿垂钓' AND author = '胡令能';
+UPDATE quiz_poem SET note = '农民顶着烈日在田里锄草，汗水一滴滴落进泥土，每粒粮食都来得辛苦。' WHERE title = '悯农' AND author = '李绅' AND content LIKE '锄%';
+UPDATE quiz_poem SET note = '春天种下一粒种子，秋天能收万颗粮食；田都种满了，农夫却仍可能饿肚子。' WHERE title = '悯农' AND author = '李绅' AND content LIKE '春%';
+UPDATE quiz_poem SET note = '石路弯弯通向秋山深处，白云下有人家；满山红叶比二月的春花还要红。' WHERE title = '山行' AND author = '杜牧';
+UPDATE quiz_poem SET note = '清明前后细雨纷纷，赶路的人心情低落，问哪里有酒家，牧童指向远处的杏花村。' WHERE title = '清明' AND author = '杜牧';
+UPDATE quiz_poem SET note = '千里江南莺啼阵阵、绿树映着红花，水村山城处处酒旗飘；南朝留下的许多寺庙，都笼在蒙蒙细雨里。' WHERE title = '江南春' AND author = '杜牧';
+UPDATE quiz_poem SET note = '秋夜烛光映着画屏，宫女拿小扇子扑打萤火虫；台阶上夜色凉得像水，躺着看天上的牵牛星和织女星。' WHERE title = '秋夕' AND author = '杜牧';
+UPDATE quiz_poem SET note = '傍晚心情不舒畅，赶车登上古原；落日的光景无限美好，可惜已经接近黄昏。' WHERE title = '乐游原' AND author = '李商隐';
+UPDATE quiz_poem SET note = '清晨起床车马铃响，远行的人思念故乡；鸡鸣声中茅店还挂着残月，板桥上的霜印着行人足迹；枯叶落满山路，驿墙边的花却开得明亮。' WHERE title = '商山早行' AND author = '温庭筠';
+UPDATE quiz_poem SET note = '不管平地还是山顶，凡是开花的地方都有蜜蜂；它们采遍百花酿成蜜，到底为谁忙碌、为谁香甜。' WHERE title = '蜂' AND author = '罗隐';
+UPDATE quiz_poem SET note = '江上来来往往的人，只爱鲈鱼味道鲜美；却看不到打鱼的人，在风浪里出没的艰险。' WHERE title = '江上渔者' AND author = '范仲淹';
+UPDATE quiz_poem SET note = '鞭炮声里送走旧年，暖风吹来大家喝着屠苏酒，家家户户换上新的桃符。' WHERE title = '元日' AND author = '王安石';
+UPDATE quiz_poem SET note = '京口和瓜洲只隔一条江，钟山也不过隔着几重山；春风又吹绿了江南岸，明月什么时候照着我回家。' WHERE title = '泊船瓜洲' AND author = '王安石';
+UPDATE quiz_poem SET note = '屋檐下常打扫，干净得没有青苔；花木成行都是主人亲手栽的；一条溪水绕田流过，两座青山仿佛推门送绿进来。' WHERE title = '书湖阴先生壁' AND author = '王安石';
+UPDATE quiz_poem SET note = '墙角几枝梅花冒着严寒独自绽放，远远看去像雪，却有淡淡香气飘来。' WHERE title = '梅花' AND author = '王安石';
+UPDATE quiz_poem SET note = '黑云像泼翻的墨还没遮住山，白亮的雨点就跳进船里；卷地大风吹散云雨，楼上望去水面像天空一样平静。' WHERE title = '六月二十七日望湖楼醉书' AND author = '苏轼';
+UPDATE quiz_poem SET note = '西湖晴天水光闪动，雨天山色朦胧，无论淡妆还是浓妆都很合适。' WHERE title = '饮湖上初晴后雨' AND author = '苏轼';
+UPDATE quiz_poem SET note = '竹林外两三枝桃花初开，江水回暖，鸭子最先知道；蒌蒿遍地、芦芽还短，河豚正要往上游。' WHERE title = '惠崇春江晚景' AND author = '苏轼';
+UPDATE quiz_poem SET note = '横看是岭、侧看成峰，从远到近、从高到低各不相同；看不清山的真面目，只因为自己就在山中。' WHERE title = '题西林壁' AND author = '苏轼';
+UPDATE quiz_poem SET note = '活着要做人中豪杰，死了也要做鬼中英雄；到今天还怀念那位不肯退回江东的项羽。' WHERE title = '夏日绝句' AND author = '李清照';
+UPDATE quiz_poem SET note = '梅子黄了的时候天天晴好，坐船到小溪尽头再走山路；山路绿荫不比水路少，还多了几声黄鹂。' WHERE title = '三衢道中' AND author = '曾几';
+UPDATE quiz_poem SET note = '临终告诉儿子：本来知道死后万事皆空，只悲伤没能看到国家统一；哪天官军收复中原，祭祖时别忘了告诉我。' WHERE title = '示儿' AND author = '陆游';
+UPDATE quiz_poem SET note = '万里黄河东流入海，千仞高山直插青天；沦陷区的百姓眼泪已流干，一年又一年盼着官军北上。' WHERE title = '秋夜将晓出篱门迎凉有感' AND author = '陆游';
+UPDATE quiz_poem SET note = '白天出去干活，晚上在家搓麻线，农家男女各担一份；小孩子虽不会耕织，也在桑树荫下学着种瓜。' WHERE title = '四时田园杂兴' AND author = '范成大' AND content LIKE '昼%';
+UPDATE quiz_poem SET note = '梅子黄了、杏子肥了，麦花一片雪白、菜花稀疏；白天很长，篱边没人经过，只有蜻蜓和蝴蝶飞来飞去。' WHERE title = '四时田园杂兴' AND author = '范成大' AND content LIKE '梅%';
+UPDATE quiz_poem SET note = '泉眼静静地流，树荫映在水面，小荷叶刚露出尖角，就有蜻蜓停在上头。' WHERE title = '小池' AND author = '杨万里';
+UPDATE quiz_poem SET note = '六月的西湖风光与别处不同：莲叶一直绿到天边，荷花在阳光下红得耀眼。' WHERE title = '晓出净慈寺送林子方' AND author = '杨万里';
+UPDATE quiz_poem SET note = '晴好的日子到泗水边寻春，眼前风光一下子焕然一新；轻易就认出了春风的面貌，到处都是春天的花。' WHERE title = '春日' AND author = '朱熹';
+UPDATE quiz_poem SET note = '半亩大的池塘像一面镜子打开，天光和云影在里面晃动；问它为什么这样清澈，因为源头不断有活水流来。' WHERE title = '观书有感' AND author = '朱熹';
+UPDATE quiz_poem SET note = '山外还有青山、楼外还有高楼，西湖边的歌舞什么时候才停；暖风把游人吹得如醉，竟把这里当成了故都。' WHERE title = '题临安邸' AND author = '林升';
+UPDATE quiz_poem SET note = '大概是怕木屐踩坏青苔，轻轻敲柴门久久没人开；可是满园春色关不住，一枝杏花已经伸出墙外。' WHERE title = '游园不值' AND author = '叶绍翁';
+UPDATE quiz_poem SET note = '山坡田野绿遍、河水映着天光，杜鹃声里细雨如烟；四月的乡村没有闲人，刚忙完养蚕又赶去插秧。' WHERE title = '乡村四月' AND author = '翁卷';
+UPDATE quiz_poem SET note = '洗砚池边的梅树，开出的花都带着淡淡墨痕；不求别人夸它颜色好看，只愿把清香留在天地间。' WHERE title = '墨梅' AND author = '王冕';
+UPDATE quiz_poem SET note = '石灰经过千锤百炼从深山里开采出来，把烈火煅烧看作平常；即使粉身碎骨也不怕，只要把清白留在人间。' WHERE title = '石灰吟' AND author = '于谦';
+UPDATE quiz_poem SET note = '竹子紧紧抓住青山的岩石不松手，根扎在破裂的石头缝里；经受千万次折磨打击依然刚劲，任凭四面来风。' WHERE title = '竹石' AND author = '郑燮';
+UPDATE quiz_poem SET note = '牧童骑着黄牛唱着歌，忽然想去捉鸣叫的蝉，立刻闭上嘴一声不响。' WHERE title = '所见' AND author = '袁枚';
+UPDATE quiz_poem SET note = '二月里草木生长、黄莺乱飞，柳枝拂着堤岸，孩子们放学回来得早，赶着东风放风筝。' WHERE title = '村居' AND author = '高鼎';
+UPDATE quiz_poem SET note = '国家要有生气必须靠风雷般的变革，万马无声实在可悲；我劝老天重新振作，不要拘守一种规格地降下人才。' WHERE title = '己亥杂诗' AND author = '龚自珍';
+UPDATE quiz_poem SET note = '煮豆子用豆秸当柴，豆子在锅里哭泣：本来是同一个根上长出来的，为什么相逼这样急。' WHERE title = '七步诗' AND author = '曹植';
+UPDATE quiz_poem SET note = '喇叭和唢呐，曲子短小声音却大；官家的船来来往往乱成一片，全靠它撑场面；吹得这家倾家荡产、那家伤心，百姓苦不堪言。' WHERE title = '朝天子·咏喇叭' AND author = '王磐';
+UPDATE quiz_poem SET note = '台下江水流淌，里面有多少逃难人的眼泪；向西北望故都，可惜被无数山挡住；青山挡不住江水，终究向东流去。' WHERE title = '菩萨蛮·书江西造口壁' AND author = '辛弃疾';
+UPDATE quiz_poem SET note = '洛阳城又见秋风，想写一封家书，千头万绪；又怕写得匆忙说不完，捎信的人要走时又拆开来看。' WHERE title = '秋思' AND author = '张籍';
+UPDATE quiz_poem SET note = '野草铺满原野，牧童吹着笛子晚风中归来；吃饱饭已是黄昏，连蓑衣都不脱就躺在月光下。' WHERE title = '牧童' AND author = '吕岩';
+UPDATE quiz_poem SET note = '水像美人流动的眼波，山像她皱起的眉峰；刚送走春天，又送你回去；若是到了江南正好赶上春天，千万要和春天同住。' WHERE title = '卜算子·送鲍浩然之浙东' AND author = '王观';
+UPDATE quiz_poem SET note = '山脚下兰草嫩芽浸在溪水里，松林间的沙路干净无泥，傍晚细雨里杜鹃啼叫；谁说人生不能再年轻，门前的流水还能向西流。' WHERE title = '浣溪沙' AND author = '苏轼';
+UPDATE quiz_poem SET note = '孤村、落日、残霞，轻烟、老树、寒鸦，一只大雁飞过投下影子；青的山绿的水，白色的草、红色的叶、黄色的花，一片秋色。' WHERE title = '天净沙·秋' AND author = '白朴';
+UPDATE quiz_poem SET note = '一程又一程山水，一更又一更风雪，吵得思乡的心做不成梦；故乡没有这样呼啸的风雪声。' WHERE title = '长相思' AND author = '纳兰性德';
+UPDATE quiz_poem SET note = '当年出征时杨柳轻轻飘拂，如今归来却大雪纷飞；一路上慢慢行走，又渴又饿，心里满是伤悲。' WHERE title = '采薇' AND author = '佚名';
+UPDATE quiz_poem SET note = '人闲静时桂花飘落，夜里春山格外空寂；月亮出来惊动了山鸟，涧中不时传来几声鸣叫。' WHERE title = '鸟鸣涧' AND author = '王维';
+UPDATE quiz_poem SET note = '老朋友备好饭菜邀我到农家，绿树环绕村庄、青山在城外横斜；推开窗面对谷场菜园，端起酒杯谈庄稼；等到重阳节还要来赏菊。' WHERE title = '过故人庄' AND author = '孟浩然';
+UPDATE quiz_poem SET note = '七夕夜里仰望天空，想象牛郎织女渡过银河相会；家家户户对着秋月乞求巧手，穿过的红线有几万条。' WHERE title = '乞巧' AND author = '林杰';
+UPDATE quiz_poem SET note = '烛光映着屏风，银河渐渐西沉、晨星将落；嫦娥应该后悔偷了灵药，如今夜夜独自面对辽阔的天空和大海。' WHERE title = '嫦娥' AND author = '李商隐';
+UPDATE quiz_poem SET note = '荷花谢了、菊花残了，橙子黄、橘子绿，一年中最好的景致正在这时候。' WHERE title = '赠刘景文' AND author = '苏轼';
+UPDATE quiz_poem SET note = '秋风吹动梧桐叶，勾起出门人的思乡之情；忽见篱边一盏灯，想是孩子在捉蟋蟀。' WHERE title = '夜书所见' AND author = '叶绍翁';
+UPDATE quiz_poem SET note = '不要笑农家人腊月酿的酒浑浊，丰年待客的鸡猪很丰盛；山重重水弯弯像没了路，转过去却又见柳绿花红的一个村子。' WHERE title = '游山西村' AND author = '陆游';
+UPDATE quiz_poem SET note = '一只小渔船上有两个小孩，收了竹篙停下桨坐在船里；奇怪他们没下雨也张着伞，原来是拿伞当帆用。' WHERE title = '舟过安仁' AND author = '杨万里';
+UPDATE quiz_poem SET note = '低矮的茅屋、溪边长满青草，白发老夫妻用乡音说笑；大儿子在溪东锄豆，二儿子编鸡笼，小儿子趴着剥莲蓬。' WHERE title = '清平乐·村居' AND author = '辛弃疾';
+UPDATE quiz_poem SET note = '明月升起惊飞了枝头喜鹊，清风吹来半夜蝉鸣，稻花飘香里人们谈论丰收，一片蛙声；天边几颗星、山前几点雨，转个弯溪桥忽然出现在眼前。' WHERE title = '西江月·夜行黄沙道中' AND author = '辛弃疾';
+UPDATE quiz_poem SET note = '稀稀的篱笆、深深的菜花，孩子追黄蝴蝶，蝶儿飞进花丛就再也找不到。' WHERE title = '宿新市徐公店' AND author = '杨万里';
+UPDATE quiz_poem SET note = '山里的楼阁高得像有百尺，伸手仿佛能摘到星星，不敢大声说话，怕惊动天上的人。' WHERE title = '夜宿山寺' AND author = '李白';
+
+SELECT COUNT(*) AS poems, SUM(note <> '') AS with_note FROM quiz_poem;

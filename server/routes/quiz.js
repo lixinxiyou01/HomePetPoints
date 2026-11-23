@@ -1,0 +1,573 @@
+// 每日答题：状态 / 出题 / 交卷（口算、背诗接句、成语填字）
+// 孩子专属；答案经 AEAD 密封在票据里，只在服务端判分。
+const express = require('express');
+const crypto = require('crypto');
+const router = express.Router();
+const pool = require('../db');
+const config = require('../config');
+const { authenticate, requireParent } = require('../middleware/auth');
+const { ok, fail, Err } = require('../utils/response');
+const { withTransaction, postTransaction } = require('../services/account');
+const { evaluateBadges } = require('../services/badge');
+const asyncHandler = require('../utils/handler');
+const quiz = require('../services/quiz');
+
+const T = quiz.TYPES;
+const keys = quiz.TYPE_KEYS;
+
+// 取孩子年级和当天成绩概况
+async function loadProfile(uid) {
+  const [u] = await pool.execute('SELECT grade FROM user WHERE id = ?', [uid]);
+  const rawGrade = u.length ? u[0].grade : null;
+  const grade = quiz.normalizeGrade(rawGrade);
+  const day = quiz.beijingDay();
+  const [rows] = await pool.execute(
+    `SELECT type, COUNT(*) AS tries, MAX(correct) AS best, MAX(total) AS total,
+            MAX(awarded) AS awarded
+       FROM quiz_attempt WHERE user_id = ? AND biz_date = ?
+      GROUP BY type`,
+    [uid, day]
+  );
+  const today = {};
+  for (const r of rows) {
+    today[r.type] = {
+      tries: Number(r.tries) || 0,
+      best: Number(r.best) || 0,
+      total: Number(r.total) || 0,
+      awarded: Number(r.awarded) || 0,
+    };
+  }
+  return { grade, gradeSet: !!rawGrade, day, today };
+}
+
+// 错题本统计：pending = 待复测（会优先出题），fixed = 已复测
+async function wrongCounts(uid) {
+  const [rows] = await pool.execute(
+    'SELECT status, COUNT(*) AS n FROM quiz_wrong WHERE user_id = ? GROUP BY status',
+    [uid]
+  );
+  const out = { pending: 0, fixed: 0 };
+  for (const r of rows) {
+    if (r.status === 'new') out.pending = Number(r.n) || 0;
+    else out.fixed = Number(r.n) || 0;
+  }
+  out.total = out.pending + out.fixed;
+  return out;
+}
+
+// 取孩子待复测的错题（出题时优先塞进卷子前面）
+async function pendingWrong(uid, type, limit) {
+  if (!limit) return [];
+  const [rows] = await pool.execute(
+    `SELECT qkey, prompt, answer, options_json, hint, note, ref_id, wrong_count
+       FROM quiz_wrong
+      WHERE user_id = ? AND type = ? AND status = 'new'
+      ORDER BY wrong_count DESC, last_wrong_at ASC
+      LIMIT ?`,
+    [uid, type, limit]
+  );
+  return rows;
+}
+
+// 今日任务总览
+router.get('/status', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const prof = await loadProfile(req.user.userId);
+  const [acc] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
+  const wrong = await wrongCounts(req.user.userId);
+  const types = keys.map((k) => ({
+    type: k,
+    name: T[k].name,
+    total: T[k].total,
+    pass: T[k].pass,
+    score: T[k].score,
+    mode: T[k].mode,
+    today: prof.today[k] || { tries: 0, best: 0, total: 0, awarded: 0 },
+  }));
+  return ok(res, {
+    grade: prof.grade,
+    gradeSet: prof.gradeSet,
+    day: prof.day,
+    balance: acc.length ? acc[0].balance : 0,
+    earnedToday: types.reduce((s, t) => s + (t.today.awarded || 0), 0),
+    wrong,
+    types,
+  });
+}));
+
+// 开始一次答题：下发题目 + 密封票据
+router.post('/start', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const type = String((req.body && req.body.type) || '');
+  if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
+  const prof = await loadProfile(req.user.userId);
+  // 错题优先：先把待复测的错题排进卷子前面（上限 retestMax，留出位置给新题）
+  const conf = T[type];
+  const retestMax = Math.max(0, Math.min(conf.total, Number(T.retestMax) || 0));
+  const reuse = await pendingWrong(req.user.userId, type, retestMax);
+  const built = await quiz.buildQuiz(type, prof.grade, reuse);
+  if (!built.total) return fail(res, Err.FAIL, '题库暂时没有题目，请联系家长');
+  const token = quiz.seal({
+    j: crypto.randomBytes(9).toString('base64url'),   // 本次题目唯一 id（防同题重复提交）
+    u: req.user.userId,
+    f: req.user.familyId,
+    t: type,
+    d: prof.day,
+    g: prof.grade,
+    a: built.answers,
+    p: built.questions.map((q) => q.prompt),   // 题干随票据走，便于记录作答明细
+    // 完整题面（含选项/释义）：交卷时用它写错题本，复测时原样重出
+    q: built.questions.map((q) => ({
+      prompt: q.prompt,
+      options: q.options || null,
+      hint: q.hint || '',
+      note: q.note || '',
+      retest: !!q.retest,
+    })),
+    pd: built.poemIds || [],                   // 诗词题对应的诗 id（「不会」时取全诗）
+    exp: Date.now() + quiz.tokenMinutes() * 60 * 1000,
+  });
+  return ok(res, {
+    token,
+    type,
+    grade: prof.grade,
+    total: built.total,
+    passLine: Math.min(T[type].pass, built.total),
+    score: T[type].score,
+    mode: T[type].mode,
+    questions: built.questions,
+    retestCount: built.retestCount || 0,
+    alreadyAwarded: (prof.today[type] || {}).awarded > 0,
+  });
+}));
+
+// 交卷：判分 -> 记录 -> 达标发分（一天一类只入账一次）
+router.post('/submit', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const body = req.body || {};
+  const pack = quiz.unseal(body.token);
+  if (!pack) {
+    if (process.env.QUIZ_DEBUG) console.log('[quiz] unseal failed', typeof body.token, String(body.token || '').length);
+    return fail(res, Err.BAD, '题目已过期，请重新出题');
+  }
+  if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
+  const type = String(pack.t || '');
+  if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
+  const conf = T[type];
+
+  // 同一张卷子重复提交（网络重试/刷新）→ 直接回放首次结果，不重复判分、不重复计次
+  if (pack.j) {
+    const [dupRow] = await pool.execute(
+      `SELECT id, total, correct, pass_line, awarded, detail_json
+         FROM quiz_attempt WHERE token_id = ? LIMIT 1`,
+      [pack.j]
+    );
+    if (dupRow.length) {
+      const d = dupRow[0];
+      const [acc0] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
+      let details0 = d.detail_json;
+      if (typeof details0 === 'string') { try { details0 = JSON.parse(details0); } catch (e) { details0 = []; } }
+      return ok(res, {
+        type,
+        name: conf.name,
+        total: d.total,
+        correct: d.correct,
+        passLine: d.pass_line,
+        passed: d.correct >= d.pass_line,
+        awarded: 0,
+        alreadyAwarded: d.awarded > 0,
+        alreadySubmitted: true,
+        score: conf.score,
+        balance: acc0.length ? acc0[0].balance : 0,
+        details: details0 || [],
+      });
+    }
+  }
+  const answers = Array.isArray(body.answers) ? body.answers : [];
+  const correctAnswers = Array.isArray(pack.a) ? pack.a : [];
+  const total = correctAnswers.length;
+  const passLine = Math.min(conf.pass, total);
+  const day = quiz.beijingDay();
+
+  const details = [];
+  let correct = 0;
+  const qs = Array.isArray(pack.q) ? pack.q : (Array.isArray(pack.p) ? pack.p.map((p) => ({ prompt: p })) : []);
+  for (let i = 0; i < total; i++) {
+    const got = answers[i] == null ? '' : String(answers[i]);
+    const okFlag = quiz.isCorrect(type, correctAnswers[i], got);
+    if (okFlag) correct++;
+    const qi = qs[i] || {};
+    details.push({
+      idx: i,
+      prompt: qi.prompt || '',
+      got,
+      answer: correctAnswers[i],
+      ok: okFlag,
+      retest: !!qi.retest,
+    });
+  }
+  const passed = correct >= passLine;
+
+  const r = await withTransaction(async (conn) => {
+    const [ins] = await conn.execute(
+      `INSERT INTO quiz_attempt
+         (family_id, user_id, type, biz_date, token_id, grade, total, correct, pass_line, awarded, detail_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      [req.user.familyId, req.user.userId, type, day, pack.j || null, pack.g || null, total, correct, passLine,
+        JSON.stringify(details)]
+    );
+    // 错题本：错的入库（同题累计次数，已复测的重新打开）；对的且本在库里 → 标记已复测
+    let fixedNow = 0;
+    for (let i = 0; i < details.length; i++) {
+      const d = details[i];
+      const key = quiz.qkeyOf(type, d.prompt);
+      const qi = qs[i] || {};
+      if (!d.ok) {
+        const opts = Array.isArray(qi.options) ? JSON.stringify(qi.options) : null;
+        await conn.execute(
+          `INSERT INTO quiz_wrong
+             (family_id, user_id, type, qkey, prompt, answer, options_json, hint, note, ref_id,
+              wrong_count, status, first_wrong_at, last_wrong_at, last_attempt_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'new', NOW(), NOW(), ?)
+           ON DUPLICATE KEY UPDATE
+             wrong_count = wrong_count + 1,
+             status = 'new',
+             fixed_at = NULL,
+             prompt = VALUES(prompt),
+             answer = VALUES(answer),
+             options_json = VALUES(options_json),
+             hint = VALUES(hint),
+             note = VALUES(note),
+             ref_id = VALUES(ref_id),
+             last_wrong_at = NOW(),
+             last_attempt_id = VALUES(last_attempt_id)`,
+          [req.user.familyId, req.user.userId, type, key, d.prompt, String(d.answer),
+            opts, String(qi.hint || '').slice(0, 120), String(qi.note || '').slice(0, 255),
+            Array.isArray(pack.pd) && pack.pd[i] ? Number(pack.pd[i]) : null, ins.insertId]
+        );
+      } else {
+        const [up] = await conn.execute(
+          `UPDATE quiz_wrong SET status = 'fixed', fixed_at = NOW()
+            WHERE user_id = ? AND qkey = ? AND status = 'new'`,
+          [req.user.userId, key]
+        );
+        if (up.affectedRows) fixedNow++;
+      }
+    }
+    let awarded = 0;
+    let duplicated = false;
+    if (passed) {
+      // 幂等键按「孩子+题型+自然日」：重做练习可以，但当天只入账一次
+      const tx = await postTransaction(conn, {
+        familyId: req.user.familyId,
+        userId: req.user.userId,
+        ruleId: null,
+        ruleName: `每日${conf.name}`,
+        delta: conf.score,
+        type: 'bonus',
+        bizType: 'quiz',
+        bizId: ins.insertId,
+        remark: `${conf.name} ${correct}/${total}`,
+        operatorId: req.user.userId,
+        idempotencyKey: `quiz:${req.user.userId}:${type}:${day}`,
+      });
+      if (tx.duplicated) duplicated = true;
+      else {
+        awarded = conf.score;
+        await conn.execute('UPDATE quiz_attempt SET awarded = ? WHERE id = ?', [awarded, ins.insertId]);
+      }
+    }
+    return { attemptId: ins.insertId, awarded, duplicated, fixedNow };
+  });
+
+  if (r.awarded > 0) {
+    // 徽章评估失败不影响发分结果
+    try { await evaluateBadges(req.user.userId, req.user.familyId); } catch (e) { /* ignore */ }
+  }
+  const [acc] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
+  return ok(res, {
+    type,
+    name: conf.name,
+    total,
+    correct,
+    passLine,
+    passed,
+    awarded: r.awarded,
+    alreadyAwarded: r.duplicated,
+    score: conf.score,
+    balance: acc.length ? acc[0].balance : 0,
+    fixedNow: r.fixedNow,      // 本次复测答对、从错题本里销掉几题
+    wrong: await wrongCounts(req.user.userId),
+    details,
+  });
+}));
+
+// 单题判分（点选项/回车时立刻给反馈，不写库；交卷仍以 /submit 为准）
+// 答错时把正确答案回给客户端，用于「答错了 + 记住了」弹窗
+router.post('/check', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const body = req.body || {};
+  const pack = quiz.unseal(body.token);
+  if (!pack) return fail(res, Err.BAD, '题目已过期，请重新出题');
+  if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
+  const type = String(pack.t || '');
+  if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
+  const answers = Array.isArray(pack.a) ? pack.a : [];
+  const idx = Number(body.idx);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= answers.length) return fail(res, Err.BAD, '题号不合法');
+  const qs = Array.isArray(pack.q) ? pack.q : [];
+  const qi = qs[idx] || {};
+  const got = body.answer == null ? '' : String(body.answer);
+  const okFlag = quiz.isCorrect(type, answers[idx], got);
+  return ok(res, {
+    idx,
+    ok: okFlag,
+    answer: answers[idx],
+    hint: qi.hint || '',
+    note: qi.note || '',
+    last: idx === answers.length - 1,
+  });
+}));
+
+// 「不会」：本题讲解（诗词给全诗，成语给释义+出处），一并返回该题正确答案
+// 讲解必然包含答案，所以按「点过不会 = 这题算错」处理（前端会把该题锁定为错误）
+router.post('/help', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const body = req.body || {};
+  const pack = quiz.unseal(body.token);
+  if (!pack) return fail(res, Err.BAD, '题目已过期，请重新出题');
+  if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
+  const type = String(pack.t || '');
+  if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
+  if (type === 'math') return fail(res, Err.BAD, '口算题没有讲解');
+  const answers = Array.isArray(pack.a) ? pack.a : [];
+  const qs = Array.isArray(pack.q) ? pack.q : (Array.isArray(pack.p) ? pack.p.map((p) => ({ prompt: p })) : []);
+  const idx = Number(body.idx);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= answers.length) return fail(res, Err.BAD, '题号不合法');
+  const prompt = (qs[idx] || {}).prompt || '';
+  let row = null;
+  if (type === 'poem') {
+    // 诗词题：按票据里的诗 id 取全诗（题目是现场生成的，题库里没有对应题干）
+    const pid = Array.isArray(pack.pd) ? Number(pack.pd[idx]) : 0;
+    if (pid) {
+      const [rows] = await pool.execute(
+        'SELECT title, author, content FROM quiz_poem WHERE id = ? LIMIT 1',
+        [pid]
+      );
+      if (rows.length) {
+        const r = rows[0];
+        row = {
+          title: r.title,
+          author: r.author,
+          explain: String(r.content || '').split('\n').map((s) => s.trim()).filter(Boolean).join('\n'),
+        };
+      }
+    }
+  } else if (prompt) {
+    const [rows] = await pool.execute(
+      'SELECT title, author, hint, `explain` FROM quiz_bank WHERE type = ? AND prompt = ? LIMIT 1',
+      [type, prompt]
+    );
+    row = rows.length ? rows[0] : null;
+  }
+  return ok(res, {
+    idx,
+    type,
+    answer: answers[idx],
+    title: row ? row.title : '',
+    author: row ? row.author : '',
+    explain: row ? (row.explain || '') : '',
+  });
+}));
+
+// 错题本：孩子看自己的，家长看孩子的
+// status: new（待复测，会优先出题）/ fixed（已复测）/ all
+router.get('/wrong', authenticate, asyncHandler(async (req, res) => {
+  const cid = Number(req.query.childId) || (req.user.role === 'child' ? req.user.userId : 0);
+  if (!cid) return fail(res, Err.BAD, '请指定孩子');
+  if (req.user.role === 'child' && cid !== req.user.userId) return fail(res, Err.FORBIDDEN, '只能看自己的错题本');
+  const [u] = await pool.execute(
+    "SELECT id, nickname FROM user WHERE id = ? AND family_id = ? AND role = 'child'",
+    [cid, req.user.familyId]
+  );
+  if (!u.length) return fail(res, Err.NOTFOUND, '孩子不存在');
+  const status = ['new', 'fixed', 'all'].includes(String(req.query.status)) ? String(req.query.status) : 'new';
+  const counts = await wrongCounts(cid);
+  const cond = status === 'all' ? '1=1' : 'status = ?';
+  const params = status === 'all' ? [cid] : [cid, status];
+  const order = status === 'fixed'
+    ? 'fixed_at DESC, id DESC'
+    : 'wrong_count DESC, last_wrong_at ASC, id ASC';
+  const [rows] = await pool.execute(
+    `SELECT id, type, prompt, answer, options_json, hint, note, wrong_count, status,
+            first_wrong_at, last_wrong_at, fixed_at
+       FROM quiz_wrong WHERE user_id = ? AND ${cond}
+      ORDER BY ${order} LIMIT 200`,
+    params
+  );
+  const list = rows.map((r) => {
+    let opts = r.options_json;
+    if (typeof opts === 'string') { try { opts = JSON.parse(opts); } catch (e) { opts = []; } }
+    return {
+      id: r.id,
+      type: r.type,
+      name: T[r.type] ? T[r.type].name : r.type,
+      prompt: r.prompt,
+      answer: r.answer,
+      options: Array.isArray(opts) ? opts : [],
+      hint: r.hint || '',
+      note: r.note || '',
+      wrongCount: Number(r.wrong_count) || 1,
+      status: r.status,
+      firstWrongAt: r.first_wrong_at,
+      lastWrongAt: r.last_wrong_at,
+      fixedAt: r.fixed_at,
+    };
+  });
+  const [trows] = await pool.execute(
+    'SELECT type, status, COUNT(*) AS n FROM quiz_wrong WHERE user_id = ? GROUP BY type, status',
+    [cid]
+  );
+  const byType = keys.map((k) => {
+    const pick = (st) => (trows.find((r) => r.type === k && r.status === st) || {}).n || 0;
+    return { type: k, name: T[k].name, new: Number(pick('new')) || 0, fixed: Number(pick('fixed')) || 0 };
+  });
+  return ok(res, {
+    nickname: u[0].nickname,
+    status,
+    counts,
+    byType,
+    list,
+  });
+}));
+
+// 家长端：全家庭孩子某天的答题概况（默认今天）
+router.get('/family', authenticate, requireParent, asyncHandler(async (req, res) => {
+  const dateParam = String(req.query.date || '');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : quiz.beijingDay();
+  const [kids] = await pool.execute(
+    "SELECT id, nickname, avatar_key, grade FROM user WHERE family_id = ? AND role = 'child' AND status = 1 ORDER BY id",
+    [req.user.familyId]
+  );
+  const [rows] = await pool.execute(
+    `SELECT a.user_id, a.type, COUNT(*) AS tries, MAX(a.correct) AS best,
+            MAX(a.total) AS total, MAX(a.awarded) AS awarded, MAX(a.created_at) AS last_at
+       FROM quiz_attempt a
+       JOIN user u ON u.id = a.user_id
+      WHERE u.family_id = ? AND a.biz_date = ?
+      GROUP BY a.user_id, a.type`,
+    [req.user.familyId, day]
+  );
+  const byUser = new Map();
+  for (const r of rows) {
+    if (!byUser.has(r.user_id)) byUser.set(r.user_id, {});
+    byUser.get(r.user_id)[r.type] = {
+      tries: Number(r.tries) || 0,
+      best: Number(r.best) || 0,
+      total: Number(r.total) || 0,
+      awarded: Number(r.awarded) || 0,
+      lastAt: r.last_at,
+    };
+  }
+  const [wrows] = await pool.execute(
+    `SELECT user_id, SUM(status = 'new') AS pending, SUM(status = 'fixed') AS fixed
+       FROM quiz_wrong WHERE family_id = ? GROUP BY user_id`,
+    [req.user.familyId]
+  );
+  const wrongByUser = new Map(wrows.map((r) => [r.user_id, {
+    pending: Number(r.pending) || 0,
+    fixed: Number(r.fixed) || 0,
+  }]));
+  const children = kids.map((k) => {
+    const got = byUser.get(k.id) || {};
+    const items = keys.map((t) => Object.assign(
+      { type: t, name: T[t].name, score: T[t].score, pass: T[t].pass, target: T[t].total },
+      got[t] || { tries: 0, best: 0, total: 0, awarded: 0, lastAt: null }
+    ));
+    return {
+      userId: k.id,
+      nickname: k.nickname,
+      avatarKey: k.avatar_key,
+      grade: k.grade,
+      items,
+      wrong: wrongByUser.get(k.id) || { pending: 0, fixed: 0 },
+      doneCount: items.filter((i) => i.awarded > 0).length,
+      earned: items.reduce((s, i) => s + i.awarded, 0),
+    };
+  });
+  return ok(res, { date: day, children });
+}));
+
+// 家长端：某孩子当天每次作答的明细（含逐题对错）
+router.get('/detail', authenticate, asyncHandler(async (req, res) => {
+  const cid = Number(req.query.childId) || (req.user.role === 'child' ? req.user.userId : 0);
+  if (!cid) return fail(res, Err.BAD, '请指定孩子');
+  if (req.user.role === 'child' && cid !== req.user.userId) return fail(res, Err.FORBIDDEN, '只能看自己的记录');
+  const [u] = await pool.execute(
+    "SELECT id, nickname FROM user WHERE id = ? AND family_id = ? AND role = 'child'",
+    [cid, req.user.familyId]
+  );
+  if (!u.length) return fail(res, Err.NOTFOUND, '孩子不存在');
+  const dateParam = String(req.query.date || '');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : quiz.beijingDay();
+  // 分题型汇总：练习次数 / 最佳 / 是否已得分（按全量统计，不受下面的取条上限影响）
+  const [sumRows] = await pool.execute(
+    `SELECT type, COUNT(*) AS tries, MAX(correct) AS best, MAX(total) AS total,
+            MAX(awarded) AS awarded, MAX(created_at) AS last_at
+       FROM quiz_attempt WHERE user_id = ? AND biz_date = ?
+      GROUP BY type`,
+    [cid, day]
+  );
+  const sumMap = new Map(sumRows.map((r) => [r.type, {
+    type: r.type,
+    name: T[r.type] ? T[r.type].name : r.type,
+    score: T[r.type] ? T[r.type].score : 0,
+    pass: T[r.type] ? T[r.type].pass : 0,
+    target: T[r.type] ? T[r.type].total : 0,
+    tries: Number(r.tries) || 0,
+    best: Number(r.best) || 0,
+    total: Number(r.total) || 0,
+    awarded: Number(r.awarded) || 0,
+    lastAt: r.last_at,
+  }]));
+  const types = keys.map((k) => sumMap.get(k) || {
+    type: k, name: T[k].name, score: T[k].score, pass: T[k].pass, target: T[k].total,
+    tries: 0, best: 0, total: 0, awarded: 0, lastAt: null,
+  });
+  const attemptsTotal = types.reduce((s, t) => s + t.tries, 0);
+
+  // 明细按天取全量（一天练习很多次时才截断，200 次足够覆盖真实场景）
+  const LIMIT = 200;
+  const [rows] = await pool.execute(
+    `SELECT id, type, total, correct, pass_line, awarded, detail_json, created_at
+       FROM quiz_attempt WHERE user_id = ? AND biz_date = ?
+      ORDER BY id DESC LIMIT ${LIMIT}`,
+    [cid, day]
+  );
+  const list = rows.map((r) => {
+    let details = r.detail_json;
+    if (typeof details === 'string') { try { details = JSON.parse(details); } catch (e) { details = []; } }
+    return {
+      id: r.id,
+      type: r.type,
+      name: T[r.type] ? T[r.type].name : r.type,
+      total: r.total,
+      correct: r.correct,
+      passLine: r.pass_line,
+      passed: r.correct >= r.pass_line,
+      awarded: r.awarded,
+      createdAt: r.created_at,
+      details: Array.isArray(details) ? details : [],
+    };
+  });
+  return ok(res, {
+    date: day,
+    nickname: u[0].nickname,
+    types,
+    attemptsTotal,
+    truncated: attemptsTotal > list.length,
+    list,
+  });
+}));
+
+module.exports = router;

@@ -1,0 +1,16 @@
+{
+  "name": "神兽成长积分",
+  "short_name": "成长积分",
+  "description": "用积分点亮孩子的成长",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef2fb",
+  "theme_color": "#ff7a59",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

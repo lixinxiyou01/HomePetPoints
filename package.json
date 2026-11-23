@@ -1,0 +1,23 @@
+{
+  "name": "homepet-points",
+  "version": "1.0.0",
+  "description": "HomePetPoints 家庭积分激励系统 - 后端 API (PRD v1.0)",
+  "main": "server/app.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/app.js",
+    "dev": "node server/app.js",
+    "test": "node tools/run-e2e.js",
+    "test:noclean": "node tools/run-e2e.js --no-clean",
+    "clean:test": "node tools/cleanup-test-data.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.0"
+  }
+}
