@@ -1,9 +1,9 @@
 /* 抚摸加成 E2E 回归
  *
- * 需求：每次抚摸宠物 +3 心情（原来只 +2 经验、不加心情）。
+ * 需求：每次抚摸宠物 +5 心情（原来只 +2 经验、不加心情）。
  * 覆盖：
- *   1) 抚摸返回 expDelta=2 且 effect.mood=3，心情数值真的 +3
- *   2) 心情已满 100 时不再往上加（effect.mood=0，不假报 +3）
+ *   1) 抚摸返回 expDelta=2 且 effect.mood=5，心情数值真的 +5
+ *   2) 心情已满 100 时不再往上加（effect.mood=0，不假报 +5）
  *   3) 每天 6 次上限仍然生效，第 7 次被拒
  *   4) 抚摸日志 effect_json 里记了心情增量
  * 运行：NODE_PATH=<ws>/node_modules node tests/e2e.pet-pat.test.js
@@ -70,20 +70,20 @@ async function api(method, p, body, token) {
   check('名下有宠物', !!pet, pets);
   check('初始心情 100', pet.mood === 100, pet.mood);
 
-  // 1. 心情已满：先确认不假报 +3
+  // 1. 心情已满：先确认不假报 +5
   const full = await api('POST', `/pets/${pet.id}/interact`, { action: 'pat' }, ct);
   check('抚摸成功', full.code === 0, full);
   check('抚摸 +2 经验', full.data.expDelta === 2, full.data.expDelta);
   check('心情满时不假报加成', full.data.effect && full.data.effect.mood === 0, full.data.effect);
   check('心情仍是 100', full.data.mood === 100, full.data.mood);
 
-  // 2. 把心情压到 80，再摸一次确认真的 +3
+  // 2. 把心情压到 80，再摸一次确认真的 +5
   //    没有降心情的道具，这里直接改库模拟「心情不满」的状态（last_calc_at 同步到当下，避免衰减干扰）
   const pool = require('../server/db');
   await pool.execute('UPDATE user_pet SET mood = 80, last_calc_at = NOW() WHERE id = ?', [pet.id]);
   const up = await api('POST', `/pets/${pet.id}/interact`, { action: 'pat' }, ct);
-  check('心情不满时抚摸 +3', up.code === 0 && up.data.effect && up.data.effect.mood === 3, up.data && up.data.effect);
-  check('心情 80 → 83', up.data.mood === 83, up.data.mood);
+  check('心情不满时抚摸 +5', up.code === 0 && up.data.effect && up.data.effect.mood === 5, up.data && up.data.effect);
+  check('心情 80 → 85', up.data.mood === 85, up.data.mood);
   const clamp = (m) => Math.max(0, Math.min(100, m + 3)) - m;
   check('封顶逻辑：99 → +1', clamp(99) === 1, clamp(99));
   check('封顶逻辑：100 → 0', clamp(100) === 0, clamp(100));

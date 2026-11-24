@@ -66,9 +66,9 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
     if (cnt[0].c >= config.patDailyLimit)
       throw { code: Err.CONFLICT, msg: `今天摸够啦（${config.patDailyLimit}/${config.patDailyLimit}）` };
     expDelta = 2;
-    // 抚摸 +3 心情（与饱食/清洁同口径：上限 100、下限 0）。
-    // effect 里记实际生效值，心情已满时不会假报 +3。
-    const moodTo = Math.max(RULE.min, Math.min(100, st.mood + 3));
+    // 抚摸加心情（config.patMoodGain，与饱食/清洁同口径：上限 100、下限 0）。
+    // effect 里记实际生效值，心情已满时不会假报加分。
+    const moodTo = Math.max(RULE.min, Math.min(100, st.mood + config.patMoodGain));
     const moodUp = moodTo - st.mood;
     st.mood = moodTo;
     effect = { exp: 2, mood: moodUp };

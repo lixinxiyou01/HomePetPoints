@@ -19,6 +19,7 @@ const config = {
   pinMaxAttempts: 5,          // 孩子 PIN 连续错误锁定阈值
   reverseWindowMinutes: 5,     // 流水可撤销窗口
   patDailyLimit: 6,           // 每日抚摸次数
+  patMoodGain: 5,             // 每次抚摸加的心情（满 100 时按实际生效值记日志）
   petDecay: {                 // 宠物状态衰减（每小时）
     satiety: 2,
     mood: 3,

@@ -96,7 +96,7 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
 - **兑换状态机**：`pending → approved(待发放) → completed`；拒绝/取消 → 退分 + 库存回补；
   `auto_approve_cost` 内金额自动通过。
 - **宠物养成**：饱食/心情/清洁随时间衰减（最低可降到 0、离线最多补算 72h、永不死亡）；
-  饱食 <40 时非喂食互动经验 ×0.5；**抚摸每次 +2 经验 +3 心情，每日上限 6 次**（心情封顶 100，已满不累加）；喂食/清洁/玩耍需消耗商城道具。
+  饱食 <40 时非喂食互动经验 ×0.5；**抚摸每次 +2 经验 +5 心情，每日上限 6 次**（心情封顶 100，已满不累加；心情加成配在 `server/config.js` 的 `patMoodGain`）；喂食/清洁/玩耍需消耗商城道具。
   家长可勾选「法定节假日不衰减」，跳过**所有周六周日** + 国务院公布的放假日；**调休补班日（周末要上班/上学）仍照常衰减**（日历见 `server/services/holiday.js`）。
   **升级曲线只认 `level_config.exp_need`**（满级 10 归 0）：服务端升级判定与前端「EXP x/N」都取自这张表，`/pets/mine` 会随宠物下发 `exp_need`，改库即生效；前端只在拿不到该字段时退回 `40+20*(等级-1)` 兜底。
 - **对账**：启动时及每 24h 校验 `account.balance` 与 `SUM(point_transaction.delta)` 是否一致。

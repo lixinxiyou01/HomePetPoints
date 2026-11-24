@@ -2777,7 +2777,7 @@
             <button class="act-btn act-play" data-act="play"><span>🎾</span><b>玩耍</b></button>
           </div>
         </div>
-        <div class="hint" style="text-align:center;margin:-4px 0 14px">每天最多抚摸 6 次（每次 +3 心情）· 喂食/清洁/玩耍会消耗对应道具</div>
+        <div class="hint" style="text-align:center;margin:-4px 0 14px">每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍会消耗对应道具</div>
         <div class="pet-card">
           ${petCardHTML(pet)}
         </div>
