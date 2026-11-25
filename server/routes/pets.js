@@ -12,7 +12,7 @@ const { evaluateBadges } = require('../services/badge');
 const { audit } = require('../utils/audit');
 const shop = require('../services/shop');
 
-// 首次登录可免费自选的十二生肖（不含 unicorn / panda / moonfox 等特殊宠物）
+// 首次登录可免费自选的十二生肖（不含 unicorn / panda / moonfox / turtle 等特殊宠物）
 const ZODIAC_SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
 
 // 套装化之后只剩一个穿戴位：body（一套套装 = 衣服+配饰一体的完整立绘）

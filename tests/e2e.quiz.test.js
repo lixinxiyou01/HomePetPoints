@@ -1,5 +1,5 @@
 /* 每日答题 E2E 回归
- * 覆盖：孩子端三任务状态、口算出题不下发答案、满分发分与账本、同题重复提交回放、
+ * 覆盖：孩子端四任务状态、口算出题不下发答案、满分发分与账本、同题重复提交回放、
  *       当天重做不重复发分、票据篡改/跨账号拒绝、家长端今日答题卡片与明细弹窗。
  * 运行：NODE_PATH=<ws>/node_modules node tests/e2e.quiz.test.js
  */
@@ -72,10 +72,11 @@ function solve(p) {
   const st = await api('GET', '/quiz/status', null, ct);
   check('status 正常', st.code === 0, st);
   check('年级取建档的 3', st.data.grade === 3, st.data && st.data.grade);
-  check('三类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom', st.data && st.data.types);
+  check('四类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word', st.data && st.data.types);
   check('每项 5 分', (st.data.types || []).every((t) => t.score === 5), st.data && st.data.types);
   check('口算 10 题达标 9', st.data.types[0].total === 10 && st.data.types[0].pass === 9, st.data.types[0]);
   check('古诗接句 10 题达标 9', st.data.types[1].total === 10 && st.data.types[1].pass === 9 && st.data.types[1].name === '古诗接句', st.data.types[1]);
+  check('英语单词 10 题达标 9', st.data.types[3].total === 10 && st.data.types[3].pass === 9 && st.data.types[3].name === '英语单词', st.data.types[3]);
 
   // 3. 出题
   const s1 = await api('POST', '/quiz/start', { type: 'math' }, ct);
@@ -113,6 +114,15 @@ function solve(p) {
   const idiomAns = String(idiomHelp.data.answer || '');
   check('成语释义已遮掉答案字', idiomAns.length > 0 && !idiomNotes[0].includes(idiomAns), [idiomNotes[0], idiomAns]);
   check('口算题没有释义', s1.data.questions.every((q) => !q.note), s1.data.questions[0]);
+
+  // 3.2 英语单词填空：10 题、按年级取词、题干带中文释义与挖空单词、答案不下发
+  const s1w = await api('POST', '/quiz/start', { type: 'word' }, ct);
+  check('英语单词 10 题', s1w.code === 0 && s1w.data.questions.length === 10, s1w.code);
+  check('英语单词为填空作答', s1w.data.questions.every((q) => q.kind === 'input'), s1w.data.questions[0]);
+  check('英语单词题干带释义与挖空', s1w.data.questions.every((q) => /（[A-Za-z_]+）$/.test(q.prompt) && q.prompt.includes('_')), s1w.data.questions.map((q) => q.prompt));
+  check('英语单词不重复', new Set(s1w.data.questions.map((q) => q.prompt)).size === 10, s1w.data.questions.map((q) => q.prompt));
+  check('英语单词答案不下发', s1w.data.questions.every((q) => q.answer === undefined), s1w.data.questions[0]);
+  check('英语单词无「不会」讲解', (await api('POST', '/quiz/help', { token: s1w.data.token, idx: 0 }, ct)).code !== 0);
 
   // 4. 家长不能答题
   const pStart = await api('POST', '/quiz/start', { type: 'math' }, parentToken);
@@ -195,7 +205,7 @@ function solve(p) {
   const det = await api('GET', '/quiz/detail?childId=' + child.id, null, parentToken);
   check('明细有记录（口算 2 次 + 成语 1 次）', det.code === 0 && det.data.list.length === 3, det.data && det.data.list.length);
   check('明细含题干', !!(det.data.list[0].details[0] || {}).prompt, det.data.list[0].details[0]);
-  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom', det.data.types);
+  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word', det.data.types);
   const dMath = (det.data.types || []).find((t) => t.type === 'math') || {};
   check('口算汇总练习 2 次、最佳 10/10', dMath.tries === 2 && dMath.best === 10 && dMath.total === 10, dMath);
   check('总次数与明细一致', det.data.attemptsTotal === 3 && det.data.truncated === false, [det.data.attemptsTotal, det.data.truncated]);
@@ -207,7 +217,7 @@ function solve(p) {
   const tabs = [...doc.querySelectorAll('.tabbar .tb-l')].map((x) => x.textContent);
   check('底部导航 5 项且含答题', tabs.length === 5 && tabs.includes('答题'), tabs);
   const qcards = doc.querySelectorAll('.qz-card');
-  check('三张任务卡', qcards.length === 3, qcards.length);
+  check('四张任务卡', qcards.length === 4, qcards.length);
   check('口算卡显示已得分', [...qcards].some((c) => /已得 5 分/.test(c.textContent)), [...qcards].map((c) => c.textContent));
   const go = doc.querySelector('.qz-go[data-qz="poem"]');
   check('有开始按钮', !!go);
@@ -300,7 +310,7 @@ function solve(p) {
     check('明细弹窗打开', !doc.getElementById('modal').classList.contains('hidden'));
     check('弹窗显示口算记录', /口算/.test(mb.textContent || ''), (mb.textContent || '').slice(0, 80));
     const qdTabs = [...mb.querySelectorAll('[data-qd-tab]')];
-    check('明细按三种题型分类', qdTabs.length === 3 && qdTabs.map((b) => b.dataset.qdTab).join(',') === 'math,poem,idiom', qdTabs.map((b) => b.dataset.qdTab));
+    check('明细按四种题型分类', qdTabs.length === 4 && qdTabs.map((b) => b.dataset.qdTab).join(',') === 'math,poem,idiom,word', qdTabs.map((b) => b.dataset.qdTab));
     check('默认选中已练习的题型', (mb.querySelector('[data-qd-tab].on') || {}).dataset && mb.querySelector('[data-qd-tab].on').dataset.qdTab === 'math');
     check('显示该题型练习次数汇总', /练习\s*2\s*次/.test(mb.querySelector('.qd-sum') ? mb.querySelector('.qd-sum').textContent : ''), mb.querySelector('.qd-sum') && mb.querySelector('.qd-sum').textContent);
     check('最近一次默认展开并逐题展示', mb.querySelectorAll('.qd-q').length === 10, mb.querySelectorAll('.qd-q').length);
@@ -327,9 +337,9 @@ function solve(p) {
   const qn = doc.querySelector('.qn-overlay');
   check('未做完时自动弹出今日任务提醒', !!qn, 'no .qn-overlay');
   const qnRows = qn ? qn.querySelectorAll('.qn-row') : [];
-  check('提醒列出三项任务', qnRows.length === 3, qnRows.length);
+  check('提醒列出四项任务', qnRows.length === 4, qnRows.length);
   check('已完成的项标记 ok', qn ? qn.querySelectorAll('.qn-row.ok').length === 1 : false, qn && qn.querySelectorAll('.qn-row.ok').length);
-  check('提醒文案含剩余数量', qn ? /还差\s*2\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
+  check('提醒文案含剩余数量', qn ? /还差\s*3\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
   const goBtn = doc.querySelector('.qn-go');
   check('提醒有「去答题」按钮', !!goBtn);
   check('提醒带宠物立绘或降级爪印', !!(qn && qn.querySelector('.qn-pet')));

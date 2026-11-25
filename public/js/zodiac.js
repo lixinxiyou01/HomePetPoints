@@ -1,7 +1,7 @@
 /* 宠物形象系统（呆萌 Q 版 · 初/中/高三阶段）
  * 纯 SVG 参数化绘制：可缩放、可按部位做动画。
  * 用法：Zodiac.svg(species, stage) → SVG 字符串；Zodiac.thumb(species) → 小图。
- * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox
+ * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle
  */
 (function () {
   'use strict';
@@ -31,6 +31,7 @@
     unicorn: { main: '#f6efff', dark: '#d3bdec', light: '#ffffff', belly: '#fff7ff', blush: '#ffb3c7', nose: '#8f74b5', horn: '#ffd75e', mane1: '#ffb6d5', mane2: '#a9e5d0', mane3: '#a9d4ff', star: '#b79ce0' },
     panda:   { main: '#f7f7f9', dark: '#dcdce2', light: '#ffffff', belly: '#ffffff', blush: '#ffb3c7', nose: '#3c3c44', patch: '#33333c', inner: '#4a4a55' },
     moonfox: { main: '#f8f6fc', dark: '#e0d8ef', light: '#ffffff', belly: '#ffffff', blush: '#ffb3c7', nose: '#6d5a86', inner: '#d9c6f2', accent: '#9a7bd0' },
+    turtle:  { main: '#a9e5a0', dark: '#7ac57a', light: '#e9ffe4', belly: '#fff6cf', blush: '#ffb3c7', nose: '#5b8f55', shell: '#3f8f5a', shellLight: '#6cba7d', shellDark: '#2c6b41' },
   };
   const NAMES = {
     rat: '子鼠', ox: '丑牛', tiger: '寅虎', rabbit: '卯兔', dragon: '辰龙', snake: '巳蛇',
@@ -38,6 +39,7 @@
     unicorn: '独角兽',
     panda: '熊猫',
     moonfox: '月影灵狐',
+    turtle: '乌龟悠然',
   };
 
   // ---------- 绘图小工具 ----------
@@ -295,6 +297,28 @@
         + crescent(100 - H.r * 0.62, HYv + H.r * 0.30, H.r * 0.09)
         + crescent(100 + H.r * 0.62, HYv + H.r * 0.30, H.r * 0.09);
       return { tail, back, front };
+    },
+    turtle(H, B, p) {
+      const HYv = HY(H);
+      // 龟壳画在身体下层：外圈深绿 + 内圈浅绿 + 放射纹，身体盖住中心只露出壳边
+      const scx = 100, scy = B.cy + B.ry * 0.02;
+      const rx = B.rx * 1.34, ry = B.ry * 1.12;
+      const spokes = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8 + 0.2;
+        spokes.push(`<line x1="${f(scx + Math.cos(a) * rx * 0.40)}" y1="${f(scy + Math.sin(a) * ry * 0.40)}" x2="${f(scx + Math.cos(a) * rx * 0.95)}" y2="${f(scy + Math.sin(a) * ry * 0.95)}" stroke="${p.shellDark}" stroke-width="${f(B.rx * 0.055)}" stroke-linecap="round" opacity="0.45"/>`);
+      }
+      const tail = ell(scx, scy, rx, ry, p.shell)
+        + ell(scx, scy, rx - 5, ry - 4, p.shellLight)
+        + ell(scx, scy, rx * 0.62, ry * 0.60, 'none', `stroke="${p.shellDark}" stroke-width="${f(B.rx * 0.06)}" opacity="0.45"`)
+        + spokes.join('')
+        + ell(scx, scy, rx, ry, 'none', `stroke="${p.shellDark}" stroke-width="${f(B.rx * 0.075)}" opacity="0.7"`);
+      // 额头小鳞片 + 两个鼻孔
+      const scales = [-0.30, 0, 0.30].map((k) => ell(100 + H.r * k, HYv - H.r * 0.46,
+        H.r * 0.12, H.r * 0.075, p.shell, 'opacity="0.22"')).join('');
+      const nostril = ell(100 - H.r * 0.07, HYv + H.r * 0.245, H.r * 0.022, H.r * 0.016, p.nose, 'opacity="0.55"')
+        + ell(100 + H.r * 0.07, HYv + H.r * 0.245, H.r * 0.022, H.r * 0.016, p.nose, 'opacity="0.55"');
+      return { tail, back: '', front: scales + nostril };
     },
   };
 

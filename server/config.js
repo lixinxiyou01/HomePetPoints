@@ -28,11 +28,13 @@ const config = {
     maxHours: 72,             // 离线补算上限
   },
   invCodeLen: 6,
-  // 每日答题：三类任务各自独立计分，一天每类只能入账一次（流水幂等键兜底）
+  // 每日答题：四类任务各自独立计分，一天每类只能入账一次（流水幂等键兜底）
   quiz: {
     math: { name: '口算', total: 10, pass: 9, score: 5, mode: 'input' },
     poem: { name: '古诗接句', total: 10, pass: 9, score: 5, mode: 'choice' },
     idiom: { name: '成语', total: 10, pass: 9, score: 5, mode: 'choice' },
+    // 英语单词填空：按孩子年级出的单词卷，10 题答对 9 题（90%）得 5 分
+    word: { name: '英语单词', total: 10, pass: 9, score: 5, mode: 'input' },
     tokenMinutes: 120,          // 题目票据有效期（够孩子慢慢做完）
     secret: process.env.QUIZ_SECRET || 'hpp_quiz_seal_2026',
     // 错题本：每张卷子最多先塞几道待复测的错题（剩下的位置才出新题）

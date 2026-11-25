@@ -8,7 +8,7 @@ const pool = require('../db');
 const config = require('../config');
 
 const TYPES = config.quiz;
-const TYPE_KEYS = ['math', 'poem', 'idiom'];
+const TYPE_KEYS = ['math', 'poem', 'idiom', 'word'];
 const FILL = '____';
 const tokenMinutes = () => Number(TYPES.tokenMinutes) || 120;
 
@@ -351,6 +351,51 @@ async function pickIdiom(n) {
   return rows;
 }
 
+// ---------------- 英语单词填空 ----------------
+// 单词库 quiz_word 按年级（1~6）分好。取词顺序：本年级 → 不高于本年级 → 全库，
+// 保证低年级词量不足时也能凑满一张卷子，同时不会给一年级出六年级的词。
+async function wordRows(grade, want) {
+  const g = normalizeGrade(grade);
+  let best = [];
+  for (const cond of ['grade = ?', 'grade <= ?', '1=1']) {
+    const params = cond === '1=1' ? [] : [g];
+    const [rows] = await pool.execute(
+      `SELECT id, word, meaning FROM quiz_word
+        WHERE enabled = 1 AND ${cond}
+        ORDER BY RAND() LIMIT 300`,
+      params
+    );
+    if (rows.length > best.length) best = rows;
+    if (rows.length >= want) return rows;
+  }
+  return best;
+}
+
+// 挖空：保留首字母，随机挖掉 1~2 个字母（短词只挖 1 个），且不出现连续下划线
+//（前端会把连续两个下划线渲染成一个填空框，单词题里那样会看不懂）
+function maskWord(word) {
+  const chars = [...String(word || '')];
+  const L = chars.length;
+  if (L <= 1) return '_';
+  if (L === 2) return chars[0] + '_';
+  const idx = [];
+  for (let i = 1; i < L; i++) idx.push(i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  const want = L <= 4 ? 1 : (Math.random() < 0.5 ? 1 : 2);
+  const hidden = new Set();
+  for (const i of idx) {
+    if (hidden.size >= want) break;
+    if (hidden.has(i - 1) || hidden.has(i + 1)) continue;
+    hidden.add(i);
+  }
+  if (!hidden.size) hidden.add(L - 1);
+  return chars.map((c, i) => (hidden.has(i) ? '_' : c)).join('');
+}
+
+
 // 干扰项：诗词按答案字数接近挑，成语挑单字，保证「长度不一致会被秒猜」不会发生
 async function distractors(type, answer, count) {
   const len = [...String(answer)].length;
@@ -401,8 +446,10 @@ async function buildQuiz(type, grade, reuse) {
     if (items.length >= want) break;
     const prompt = String(w.prompt || '').trim();
     if (!prompt || used.has(normKey(prompt))) continue;
-    if (type === 'math') {
+    if (type === 'math' || type === 'word') {
       items.push({ prompt, answer: String(w.answer), kind: 'input', retest: true });
+      // 单词复测占用了这个词，新题里就不再重复考同一个单词
+      if (type === 'word') used.add('word:' + normKey(w.answer));
     } else {
       const opts = parseOptions(w.options_json);
       if (opts.length < 2) continue;                 // 老数据缺选项就不复测，避免出废题
@@ -451,6 +498,21 @@ async function buildQuiz(type, grade, reuse) {
         note: poemNote(row.note, q.answer),
         refId: row.id,
       });
+    }
+  } else if (type === 'word') {
+    const rows = await wordRows(g, want);
+    for (const r of shuffle(rows)) {
+      if (items.length >= want) break;
+      const wk = 'word:' + normKey(r.word);
+      if (used.has(wk)) continue;              // 同一张卷子不重复考同一个单词
+      used.add(wk);
+      const meaning = String(r.meaning || '').trim();
+      if (!meaning) continue;
+      const prompt = `${meaning}（${maskWord(r.word)}）`;
+      const pk = 'p:' + normKey(prompt);
+      if (used.has(pk)) continue;
+      used.add(pk);
+      items.push({ prompt, answer: String(r.word), kind: 'input', refId: r.id });
     }
   } else {
     const rows = await pickIdiom(want * 3);

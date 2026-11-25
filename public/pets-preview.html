@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>宠物形象预览（14 只）</title>
-  <link rel="stylesheet" href="/css/style.css?v=20261024l" />
+  <link rel="stylesheet" href="/css/style.css?v=20261125a" />
   <style>
     body { padding: 0 0 60px; }
     .pv-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; background: rgba(255,255,255,.88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
@@ -41,7 +41,7 @@
   <div class="pv-foot">3D 立绘：public/assets/pets/3d/ · 幼年 -1 / 少年 原图 / 成年 -3，体型比例随阶段变化</div>
   <div id="toast" class="toast"></div>
 
-  <script src="/js/zodiac.js?v=20261115a"></script>
+  <script src="/js/zodiac.js?v=20261125a"></script>
   <script>
     /* 预览页退出登录：清本地会话 → 通知后端 → 回登录页 */
     document.getElementById('pv_logout').addEventListener('click', function () {
@@ -57,7 +57,7 @@
   <script>
     (function () {
       const Z = window.Zodiac;
-      const NAMES = { rat:'子鼠·机灵', ox:'丑牛·憨憨', tiger:'寅虎·威风', rabbit:'卯兔·软糯', dragon:'辰龙·星辰', snake:'巳蛇·灵动', horse:'午马·追风', goat:'未羊·棉花', monkey:'申猴·顽皮', rooster:'酉鸡·喔喔', dog:'戌狗·豆豆', pig:'亥猪·粉粉', unicorn:'独角兽·闪闪', panda:'熊猫·团团', moonfox:'月影灵狐' };
+      const NAMES = { rat:'子鼠·机灵', ox:'丑牛·憨憨', tiger:'寅虎·威风', rabbit:'卯兔·软糯', dragon:'辰龙·星辰', snake:'巳蛇·灵动', horse:'午马·追风', goat:'未羊·棉花', monkey:'申猴·顽皮', rooster:'酉鸡·喔喔', dog:'戌狗·豆豆', pig:'亥猪·粉粉', unicorn:'独角兽·闪闪', panda:'熊猫·团团', moonfox:'月影灵狐', turtle:'乌龟·悠然' };
       const STAGE = { 1:'幼年', 2:'少年', 3:'成年' };
       const SUF = { 1:'-1', 2:'', 3:'-3' };
       const grid = document.getElementById('grid');

@@ -58,7 +58,7 @@ function renderPage(hash, session) {
   // --- 1. 管理列表与权限 ---
   console.log('\n[1] 管理列表与权限');
   const admin = (await api('GET', '/pets/admin', null, pt)).data;
-  check('管理列表返回 15 只宠物', admin.length === 15, admin.length);
+  check('管理列表返回 16 只宠物', admin.length === 16, admin.length);
   const dog = admin.find(p => p.code === 'dog');
   const rat = admin.find(p => p.code === 'rat');
   check('带全局默认价且未自定义', dog.price === 280 && dog.base_price === 280 && !dog.customized,
@@ -129,9 +129,9 @@ function renderPage(hash, session) {
   const petTab = doc.querySelector('[data-sa-cat="pet"]');
   check('有宠物分类按钮', !!petTab);
   petTab.click(); await sleep(120);
-  check('宠物页渲染 15 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 15,
+  check('宠物页渲染 16 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 16,
     doc.querySelectorAll('[data-sa-pet-edit]').length);
-  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 15);
+  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 16);
   check('宠物行显示领养价', /\d+ 分/.test(doc.getElementById('sa_list').textContent));
   doc.querySelector('[data-sa-pet-edit]').click(); await sleep(60);
   check('编辑弹窗有领养价输入', !!doc.getElementById('sa_pet_price'));

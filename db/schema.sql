@@ -485,7 +485,7 @@ CREATE TABLE quiz_attempt (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   family_id   BIGINT UNSIGNED NOT NULL,
   user_id     BIGINT UNSIGNED NOT NULL,
-  type        ENUM('math','poem','idiom') NOT NULL,
+  type        ENUM('math','poem','idiom','word') NOT NULL,
   biz_date    DATE            NOT NULL,              -- 北京时间自然日
   token_id    VARCHAR(32)     NULL,                  -- 本次题目票据 id（防重复提交/同题重交）
   grade       TINYINT         NULL,
@@ -510,7 +510,7 @@ CREATE TABLE quiz_wrong (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   family_id       BIGINT UNSIGNED NOT NULL,
   user_id         BIGINT UNSIGNED NOT NULL,
-  type            ENUM('math','poem','idiom') NOT NULL,
+  type            ENUM('math','poem','idiom','word') NOT NULL,
   qkey            CHAR(40)      NOT NULL,            -- sha1(type|归一化题干)，同题只存一条
   prompt          VARCHAR(255)  NOT NULL,            -- 题干（原样重出）
   answer          VARCHAR(64)   NOT NULL,            -- 正确答案
@@ -528,4 +528,22 @@ CREATE TABLE quiz_wrong (
   UNIQUE KEY uk_user_qkey (user_id, qkey),
   KEY idx_user_status (user_id, status, last_wrong_at),
   KEY idx_family (family_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 27. quiz_word 英语单词库（按年级 1~6 分组）
+--     出题现场挖空「中文释义（a_p_e）」，孩子补全并写出完整单词；
+--     word 不区分大小写比对（normKey 统一小写、去空格）。
+--     数据见 db/migrations/2026-11-25-quiz-word.sql
+-- -------------------------------------------------------------
+CREATE TABLE quiz_word (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  word        VARCHAR(32)     NOT NULL,              -- 英文单词
+  meaning     VARCHAR(64)     NOT NULL,              -- 中文释义
+  grade       TINYINT         NOT NULL DEFAULT 1,    -- 适用年级 1~6
+  enabled     TINYINT         NOT NULL DEFAULT 1,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_word_grade (word, grade),
+  KEY idx_grade (enabled, grade)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

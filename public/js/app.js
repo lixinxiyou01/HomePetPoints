@@ -15,7 +15,7 @@
   ];
   const avatarEmoji = (k) => (AVATARS.find(a => a.key === k) || { e: '🙂' }).e;
   // 宠物 emoji（用于家长端孩子概况的宠物标识）
-  const SPECIES_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', goat: '🐐', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷', unicorn: '🦄', panda: '🐼', moonfox: '🦊' };
+  const SPECIES_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', goat: '🐐', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷', unicorn: '🦄', panda: '🐼', moonfox: '🦊', turtle: '🐢' };
   const speciesEmoji = (k) => SPECIES_EMOJI[k] || '🐾';
   // 统一时间展示：后端返回 ISO(UTC，带 .000Z)，转成本地时间 MM-DD HH:mm
   const fmtTime = (t) => {
@@ -814,7 +814,7 @@
     </div>`;
   }
 
-  // 家长：查看某个孩子今天的答题明细（按口算 / 古诗接句 / 成语填字分类，逐题展开）
+  // 家长：查看某个孩子今天的答题明细（按口算 / 古诗接句 / 成语填字 / 英语单词分类，逐题展开）
   async function openQuizDetail(childId, name) {
     // 先把弹窗打开再拉数据：点击立刻有反馈，也不会因为中途页面重渲染而「点了没反应」
     modal({
@@ -826,13 +826,14 @@
     try { d = await api('/quiz/detail?childId=' + childId); }
     catch (e) { closeModal(); showError(e.message); return; }
     const list = Array.isArray(d.list) ? d.list : [];
-    const ORDER = ['math', 'poem', 'idiom'];
+    const ORDER = ['math', 'poem', 'idiom', 'word'];
     const META = {
       math: { ic: '🧮', n: '口算题' },
       poem: { ic: '📖', n: '古诗接句' },
       idiom: { ic: '🀄', n: '成语填字' },
+      word: { ic: '🔤', n: '英语单词' },
     };
-    const byType = { math: [], poem: [], idiom: [] };
+    const byType = { math: [], poem: [], idiom: [], word: [] };
     list.forEach(a => { (byType[a.type] = byType[a.type] || []).push(a); });
     const sum = {};
     (Array.isArray(d.types) ? d.types : []).forEach(t => { sum[t.type] = t; });
@@ -2003,12 +2004,14 @@
   }
 
   // ---------------- 孩子：每日答题 ----------------
-  // 三类任务：口算（按年级出题、填答案）、古诗接句（随机诗 · 随机句 · 四选一）、成语（填字、四选一）
+  // 四类任务：口算（按年级出题、填答案）、古诗接句（随机诗 · 随机句 · 四选一）、
+  // 成语（填字、四选一）、英语单词（按年级词库挖空、填完整单词）
   // 出题、判分、发分全在服务端；同一天每类只入账一次，但可以无限次练习。
   const QZ_META = {
     math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
     poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
     idiom: { icon: '🀄', sub: '成语填字，选出缺的那个字' },
+    word: { icon: '🔤', sub: '看中文写英语单词，把空缺的字母补全' },
   };
   let qzRun = null;
 
@@ -2055,6 +2058,7 @@
       math: { icon: '🧮', tag: '口算' },
       poem: { icon: '📖', tag: '古诗接句' },
       idiom: { icon: '🀄', tag: '成语' },
+      word: { icon: '🔤', tag: '英语单词' },
     };
     const ov = document.createElement('div');
     ov.className = 'qn-overlay';
@@ -2286,7 +2290,9 @@
     const helped = r.helped.has(r.cur);
     const hinfo = r.helpInfo[r.cur] || {};
     const ck = (r.checked || {})[r.cur] || null;
-    const head = q.hint ? esc(q.hint) : (r.type === 'math' ? `${r.grade} 年级口算` : '');
+    const head = q.hint ? esc(q.hint)
+      : (r.type === 'math' ? `${r.grade} 年级口算`
+        : r.type === 'word' ? `${r.grade} 年级英语单词` : '');
     box.innerHTML = `
       <div class="qz-play">
         <div class="qz-top">
@@ -2298,9 +2304,11 @@
           <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}</div>
           <div class="qz-q">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
           ${!isInput && q.note ? `<div class="qz-note"><span class="qz-note-k">释义</span>${esc(q.note)}</div>` : ''}
+          ${r.type === 'word' ? '<div class="qz-note"><span class="qz-note-k">提示</span>把括号里空缺的字母补全，写出完整单词</div>' : ''}
           ${isInput
-            ? `<div class="qz-input-wrap"><input id="qz_in" class="qz-input" inputmode="decimal" autocomplete="off"
-                 placeholder="?" value="${esc(curAns)}"${ck ? ' readonly' : ''} /><span class="qz-unit">${/=$/.test(q.prompt) ? '' : ''}</span></div>`
+            ? `<div class="qz-input-wrap"><input id="qz_in" class="qz-input" inputmode="${r.type === 'word' ? 'text' : 'decimal'}"
+                 autocomplete="off" autocapitalize="off" spellcheck="false"
+                 placeholder="${r.type === 'word' ? '输入完整单词' : '?'}" value="${esc(curAns)}"${ck ? ' readonly' : ''} /><span class="qz-unit">${/=$/.test(q.prompt) ? '' : ''}</span></div>`
             : helped
               ? `<div class="qz-helped">
                    <div class="qz-helped-t">这题你按了「不会」</div>

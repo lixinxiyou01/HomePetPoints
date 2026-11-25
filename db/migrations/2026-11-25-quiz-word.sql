@@ -1,0 +1,320 @@
+-- 每日答题新增「英语单词填空」题型（2026-11-25）
+-- 题量 10 题 / 达标 9 题（90%）/ 奖励 5 分，单词按孩子年级取（见 server/config.js 的 quiz.word）
+-- 幂等：可重复执行；quiz_word 按 (word, grade) 唯一键 upsert，不删已有数据；
+--       quiz_attempt / quiz_wrong 的 type 枚举已含 word 时不重复 ALTER。
+-- 执行：mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/migrations/2026-11-25-quiz-word.sql
+USE homepet_points;
+
+-- 1. 单词库
+CREATE TABLE IF NOT EXISTS quiz_word (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  word        VARCHAR(32)     NOT NULL             COMMENT '英文单词',
+  meaning     VARCHAR(64)     NOT NULL             COMMENT '中文释义',
+  grade       TINYINT         NOT NULL DEFAULT 1   COMMENT '适用年级 1~6',
+  enabled     TINYINT         NOT NULL DEFAULT 1,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_word_grade (word, grade),
+  KEY idx_grade (enabled, grade)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='英语单词库（按年级分组）';
+
+-- 2. 作答记录 / 错题本的题型枚举补 word（幂等）
+SET @ct_attempt := (
+  SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'quiz_attempt' AND COLUMN_NAME = 'type'
+);
+SET @ddl := IF(@ct_attempt IS NOT NULL AND @ct_attempt NOT LIKE '%word%',
+  "ALTER TABLE quiz_attempt MODIFY COLUMN `type` ENUM('math','poem','idiom','word') NOT NULL",
+  'DO 0');
+PREPARE hpp_qw1 FROM @ddl; EXECUTE hpp_qw1; DEALLOCATE PREPARE hpp_qw1;
+
+SET @ct_wrong := (
+  SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'quiz_wrong' AND COLUMN_NAME = 'type'
+);
+SET @ddl := IF(@ct_wrong IS NOT NULL AND @ct_wrong NOT LIKE '%word%',
+  "ALTER TABLE quiz_wrong MODIFY COLUMN `type` ENUM('math','poem','idiom','word') NOT NULL",
+  'DO 0');
+PREPARE hpp_qw2 FROM @ddl; EXECUTE hpp_qw2; DEALLOCATE PREPARE hpp_qw2;
+
+-- 3. 词库数据：一年级（40 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('cat', '猫', 1),
+('dog', '狗', 1),
+('pig', '猪', 1),
+('duck', '鸭子', 1),
+('bird', '鸟', 1),
+('fish', '鱼', 1),
+('bear', '熊', 1),
+('panda', '熊猫', 1),
+('monkey', '猴子', 1),
+('rabbit', '兔子', 1),
+('red', '红色', 1),
+('blue', '蓝色', 1),
+('yellow', '黄色', 1),
+('green', '绿色', 1),
+('black', '黑色', 1),
+('white', '白色', 1),
+('one', '一', 1),
+('two', '二', 1),
+('three', '三', 1),
+('four', '四', 1),
+('five', '五', 1),
+('six', '六', 1),
+('seven', '七', 1),
+('eight', '八', 1),
+('nine', '九', 1),
+('ten', '十', 1),
+('book', '书', 1),
+('pen', '钢笔', 1),
+('pencil', '铅笔', 1),
+('bag', '书包', 1),
+('ruler', '尺子', 1),
+('apple', '苹果', 1),
+('banana', '香蕉', 1),
+('egg', '鸡蛋', 1),
+('milk', '牛奶', 1),
+('water', '水', 1),
+('cake', '蛋糕', 1),
+('face', '脸', 1),
+('hand', '手', 1),
+('eye', '眼睛', 1)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 4. 二年级（40 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('school', '学校', 2),
+('teacher', '老师', 2),
+('student', '学生', 2),
+('friend', '朋友', 2),
+('family', '家庭', 2),
+('mother', '妈妈', 2),
+('father', '爸爸', 2),
+('brother', '兄弟', 2),
+('sister', '姐妹', 2),
+('grandma', '奶奶', 2),
+('grandpa', '爷爷', 2),
+('head', '头', 2),
+('nose', '鼻子', 2),
+('mouth', '嘴', 2),
+('ear', '耳朵', 2),
+('arm', '胳膊', 2),
+('leg', '腿', 2),
+('foot', '脚', 2),
+('big', '大的', 2),
+('small', '小的', 2),
+('long', '长的', 2),
+('short', '短的', 2),
+('tall', '高的', 2),
+('happy', '高兴的', 2),
+('sad', '难过的', 2),
+('hot', '热的', 2),
+('cold', '冷的', 2),
+('run', '跑', 2),
+('jump', '跳', 2),
+('swim', '游泳', 2),
+('sing', '唱歌', 2),
+('dance', '跳舞', 2),
+('read', '读', 2),
+('write', '写', 2),
+('draw', '画画', 2),
+('desk', '课桌', 2),
+('chair', '椅子', 2),
+('door', '门', 2),
+('window', '窗户', 2),
+('classroom', '教室', 2)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 5. 三年级（40 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('breakfast', '早餐', 3),
+('lunch', '午餐', 3),
+('dinner', '晚餐', 3),
+('rice', '米饭', 3),
+('noodles', '面条', 3),
+('bread', '面包', 3),
+('meat', '肉', 3),
+('vegetable', '蔬菜', 3),
+('fruit', '水果', 3),
+('orange', '橙子', 3),
+('grape', '葡萄', 3),
+('watermelon', '西瓜', 3),
+('strawberry', '草莓', 3),
+('juice', '果汁', 3),
+('tea', '茶', 3),
+('coffee', '咖啡', 3),
+('spring', '春天', 3),
+('summer', '夏天', 3),
+('autumn', '秋天', 3),
+('winter', '冬天', 3),
+('Monday', '星期一', 3),
+('Tuesday', '星期二', 3),
+('Wednesday', '星期三', 3),
+('Thursday', '星期四', 3),
+('Friday', '星期五', 3),
+('Saturday', '星期六', 3),
+('Sunday', '星期日', 3),
+('morning', '早晨', 3),
+('afternoon', '下午', 3),
+('evening', '傍晚', 3),
+('night', '夜晚', 3),
+('today', '今天', 3),
+('tomorrow', '明天', 3),
+('yesterday', '昨天', 3),
+('park', '公园', 3),
+('zoo', '动物园', 3),
+('hospital', '医院', 3),
+('library', '图书馆', 3),
+('restaurant', '餐馆', 3),
+('supermarket', '超市', 3)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 6. 四年级（41 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('weather', '天气', 4),
+('sunny', '晴朗的', 4),
+('rainy', '下雨的', 4),
+('cloudy', '多云的', 4),
+('windy', '有风的', 4),
+('snowy', '下雪的', 4),
+('warm', '温暖的', 4),
+('cool', '凉爽的', 4),
+('farmer', '农民', 4),
+('doctor', '医生', 4),
+('nurse', '护士', 4),
+('driver', '司机', 4),
+('cook', '厨师', 4),
+('singer', '歌手', 4),
+('writer', '作家', 4),
+('artist', '画家', 4),
+('kitchen', '厨房', 4),
+('bedroom', '卧室', 4),
+('bathroom', '浴室', 4),
+('sofa', '沙发', 4),
+('fridge', '冰箱', 4),
+('phone', '电话', 4),
+('computer', '电脑', 4),
+('television', '电视', 4),
+('homework', '家庭作业', 4),
+('lesson', '课', 4),
+('music', '音乐', 4),
+('sport', '运动', 4),
+('football', '足球', 4),
+('basketball', '篮球', 4),
+('season', '季节', 4),
+('holiday', '假日', 4),
+('birthday', '生日', 4),
+('present', '礼物', 4),
+('party', '聚会', 4),
+('mountain', '山', 4),
+('river', '河流', 4),
+('lake', '湖', 4),
+('forest', '森林', 4),
+('beach', '海滩', 4),
+('island', '岛', 4)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 7. 五年级（46 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('always', '总是', 5),
+('usually', '通常', 5),
+('often', '经常', 5),
+('sometimes', '有时', 5),
+('never', '从不', 5),
+('early', '早的', 5),
+('late', '晚的', 5),
+('busy', '忙碌的', 5),
+('free', '空闲的', 5),
+('careful', '小心的', 5),
+('friendly', '友好的', 5),
+('helpful', '乐于助人的', 5),
+('clever', '聪明的', 5),
+('difficult', '困难的', 5),
+('easy', '容易的', 5),
+('interesting', '有趣的', 5),
+('important', '重要的', 5),
+('beautiful', '美丽的', 5),
+('delicious', '美味的', 5),
+('favourite', '最喜爱的', 5),
+('because', '因为', 5),
+('before', '在之前', 5),
+('after', '在之后', 5),
+('between', '在中间', 5),
+('behind', '在后面', 5),
+('beside', '在旁边', 5),
+('together', '一起', 5),
+('quickly', '快速地', 5),
+('slowly', '缓慢地', 5),
+('quietly', '安静地', 5),
+('loudly', '大声地', 5),
+('suddenly', '突然', 5),
+('finally', '最后', 5),
+('again', '再一次', 5),
+('already', '已经', 5),
+('almost', '几乎', 5),
+('enough', '足够的', 5),
+('health', '健康', 5),
+('exercise', '锻炼', 5),
+('hobby', '爱好', 5),
+('dream', '梦想', 5),
+('future', '未来', 5),
+('world', '世界', 5),
+('country', '国家', 5),
+('city', '城市', 5),
+('village', '村庄', 5)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 8. 六年级（44 词）
+INSERT INTO quiz_word (word, meaning, grade) VALUES
+('environment', '环境', 6),
+('pollution', '污染', 6),
+('protect', '保护', 6),
+('recycle', '回收', 6),
+('energy', '能源', 6),
+('resource', '资源', 6),
+('planet', '星球', 6),
+('earth', '地球', 6),
+('space', '太空', 6),
+('science', '科学', 6),
+('scientist', '科学家', 6),
+('invent', '发明', 6),
+('invention', '发明物', 6),
+('discover', '发现', 6),
+('machine', '机器', 6),
+('robot', '机器人', 6),
+('travel', '旅行', 6),
+('journey', '旅程', 6),
+('airport', '机场', 6),
+('station', '车站', 6),
+('ticket', '票', 6),
+('passport', '护照', 6),
+('hotel', '旅馆', 6),
+('camera', '照相机', 6),
+('map', '地图', 6),
+('direction', '方向', 6),
+('north', '北方', 6),
+('south', '南方', 6),
+('east', '东方', 6),
+('west', '西方', 6),
+('crowd', '人群', 6),
+('noise', '噪音', 6),
+('traffic', '交通', 6),
+('accident', '事故', 6),
+('safety', '安全', 6),
+('danger', '危险', 6),
+('brave', '勇敢的', 6),
+('honest', '诚实的', 6),
+('polite', '有礼貌的', 6),
+('patient', '有耐心的', 6),
+('proud', '自豪的', 6),
+('nervous', '紧张的', 6),
+('excited', '兴奋的', 6),
+('disappointed', '失望的', 6)
+ON DUPLICATE KEY UPDATE meaning = VALUES(meaning), enabled = 1;
+
+-- 9. 校验：各年级可用词量（每天 10 题，每个年级都不少于 10 个）
+SELECT grade, COUNT(*) AS words
+  FROM quiz_word
+ WHERE enabled = 1
+ GROUP BY grade
+ ORDER BY grade;

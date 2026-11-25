@@ -11,7 +11,7 @@
  *   2) 每一件食品：买 → 喂食 → 成功、背包 -1
  *   3) 每一件用品：买 → 清洁/玩耍 → 成功、背包 -1
  *   4) 便宜到贵都要能在商城买到（价格梯度不是断档）
- *   5) 套装立绘资产齐全：15 物种 × 少年/成年 × 6 套 = 180 张，且张张有透明通道
+ *   5) 套装立绘资产齐全：16 物种 × 少年/成年 × 6 套 = 192 张，且张张有透明通道
  *   6) 商城 wear 分类正好 6 套套装（单件配饰已下架）
  * 运行：NODE_PATH=<ws>/node_modules node tests/e2e.items-more.test.js
  */
@@ -150,14 +150,14 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
   }
 
   // ---------- 4. 套装立绘资产覆盖 ----------
-  console.log('\n[4] 套装资产 15 物种 × 2 阶段 × 6 套');
+  console.log('\n[4] 套装资产 16 物种 × 2 阶段 × 6 套');
   const wear = items.filter((i) => i.category === 'wear');
   check('wear 分类正好 6 套套装', wear.length === 6 && wear.every((i) => /^suit_/.test(i.code)),
     wear.map((i) => i.code).join(','));
   check('下架的单件配饰不在商城中', !items.some((i) => ['scarf', 'hat', 'glasses', 'wings', 'cape', 'spacesuit', 'slot_expand'].includes(i.code)),
     items.filter((i) => ['scarf', 'hat', 'glasses', 'wings', 'cape', 'spacesuit', 'slot_expand'].includes(i.code)).map((i) => i.code).join(','));
 
-  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox'];
+  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox', 'turtle'];
   const SUITS = ['astronaut', 'hero', 'winter', 'christmas', 'student', 'princess'];
   const missing = [];
   for (const sp of SPECIES) {
@@ -170,7 +170,7 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
       }
     }
   }
-  check('180 张套装立绘全部存在且非空', missing.length === 0, missing.slice(0, 8).join(','));
+  check('192 张套装立绘全部存在且非空', missing.length === 0, missing.slice(0, 8).join(','));
 
   // 抽 3 张验证透明通道真的有内容（抠图失败会留下大片纯底）；新增两套各抽 1 张
   const sharp = require('sharp');

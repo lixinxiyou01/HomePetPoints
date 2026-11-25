@@ -18,7 +18,7 @@ const APP = fs.readFileSync(path.join(__dirname, '..', 'public/js/app.js'), 'utf
 const ART = path.join(__dirname, '..', 'public/assets/pets/3d');
 
 const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake',
-  'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox'];
+  'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox', 'turtle'];
 const SUF = { 1: '-1', 2: '', 3: '-3' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +59,7 @@ async function api(method, p, body, token) {
       }
     }
   }
-  check('15 物种 × 3 阶段 × 2 尺寸资产齐全', missing.length === 0, missing.join(','));
+  check('16 物种 × 3 阶段 × 2 尺寸资产齐全', missing.length === 0, missing.join(','));
 
   // 三阶段文件必须互不相同（大小不同即可说明是独立立绘）
   let sameSize = [];
@@ -119,7 +119,7 @@ async function api(method, p, body, token) {
   Array.from(w2.document.querySelectorAll('script:not([src])')).forEach((s) => w2.eval(s.textContent));
   await sleep(300);
   const imgs = Array.from(dom.window.document.querySelectorAll('#grid img.pet-3d'));
-  check('预览页渲染 45 张立绘', imgs.length === 45, imgs.length);
+  check('预览页渲染 48 张立绘', imgs.length === 48, imgs.length);
   const bad = imgs.filter((im) => {
     const sp = im.dataset.species, st = Number(im.dataset.stage);
     return im.getAttribute('src') !== `/assets/pets/3d/${sp}${SUF[st]}.png`;

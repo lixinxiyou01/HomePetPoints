@@ -220,7 +220,8 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
     let fixedNow = 0;
     for (let i = 0; i < details.length; i++) {
       const d = details[i];
-      const key = quiz.qkeyOf(type, d.prompt);
+      // 单词题的题干带随机挖空，按答案做去重键，避免同一个词在错题本里重复出现
+      const key = quiz.qkeyOf(type, type === 'word' ? String(d.answer) : d.prompt);
       const qi = qs[i] || {};
       if (!d.ok) {
         const opts = Array.isArray(qi.options) ? JSON.stringify(qi.options) : null;
@@ -339,7 +340,7 @@ router.post('/help', authenticate, asyncHandler(async (req, res) => {
   if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
   const type = String(pack.t || '');
   if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
-  if (type === 'math') return fail(res, Err.BAD, '口算题没有讲解');
+  if (type === 'math' || type === 'word') return fail(res, Err.BAD, '这道题没有讲解');
   const answers = Array.isArray(pack.a) ? pack.a : [];
   const qs = Array.isArray(pack.q) ? pack.q : (Array.isArray(pack.p) ? pack.p.map((p) => ({ prompt: p })) : []);
   const idx = Number(body.idx);

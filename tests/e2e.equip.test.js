@@ -86,8 +86,8 @@ async function renderPetPage(session) {
   check('商城有「梦幻公主裙」（传说/100 分）', !!princess && princess.rarity === 'epic' && princess.price === 100,
     princess && princess.rarity + '/' + princess.price);
   check('公主裙图标存在', princess && fs.existsSync(path.join(__dirname, '..', 'public/assets/items', princess.avatar_key + '@128.png')));
-  // 15 物种 × 少年/成年 共 30 张立绘必须齐全（缺图会静默回退裸宠，肉眼很难发现）
-  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox'];
+  // 16 物种 × 少年/成年 共 32 张立绘必须齐全（缺图会静默回退裸宠，肉眼很难发现）
+  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox', 'turtle'];
   const missingArt = [];
   for (const s of SPECIES) {
     for (const suf of ['', '-3']) {
@@ -95,7 +95,7 @@ async function renderPetPage(session) {
       if (!fs.existsSync(f)) missingArt.push(`${s}${suf}-princess.png`);
     }
   }
-  check('公主裙 30 张立绘齐全', missingArt.length === 0, missingArt.join(','));
+  check('公主裙 32 张立绘齐全', missingArt.length === 0, missingArt.join(','));
 
   let pet = (await api('GET', '/pets/mine', null, login.token)).data[0];
   const sp = (pet.template && pet.template.species) || 'rat';
