@@ -121,7 +121,9 @@ async function clickLogoutAndConfirm(doc) {
   });
   await sleep(900);
   const pd = pv.window.document;
-  check('16 张宠物卡片渲染', pd.querySelectorAll('.pcard').length === 16);
+  // 数量跟物种表走（预览页按 Zodiac.species 渲染），以后加宠物不用再改这里
+  const spCount = pv.window.Zodiac ? pv.window.Zodiac.species.length : 16;
+  check('全部宠物卡片渲染', pd.querySelectorAll('.pcard').length === spCount, pd.querySelectorAll('.pcard').length + '/' + spCount);
   check('有「返回应用」入口', !!pd.querySelector('.pv-bar a[href="/"]'));
   check('有「退出登录」按钮', !!pd.getElementById('pv_logout'));
   pv.window.localStorage.setItem('hpp_store', JSON.stringify({ token: 'fake-token' }));

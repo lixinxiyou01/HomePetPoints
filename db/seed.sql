@@ -7,7 +7,7 @@
 USE homepet_points;
 
 -- -------------------------------------------------------------
--- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle · 16 种）
+-- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle/capybara · 17 种）
 --    species 与前端 public/js/zodiac.js 的物种键一一对应
 -- -------------------------------------------------------------
 INSERT INTO pet_template (code, name, species, rarity, price, description, default_avatar)
@@ -27,7 +27,8 @@ VALUES
   ('unicorn',  '星光独角兽', 'unicorn', 'legend', 50,   '传说中踏着星光而来的独角兽，彩虹鬃毛会随心情流动',            'unicorn'),
   ('panda',    '熊猫',       'panda',   'rare',   30,   '黑白团子，抱着竹子的国宝小可爱，据说是竹林里最会撒娇的一只',  'panda'),
   ('moonfox',  '月影灵狐',   'moonfox', 'legend', 50,   '踏月而行的白狐，皮毛上的紫色月纹会在月圆之夜发出微光，传说它有两条尾巴', 'moonfox'),
-  ('turtle',   '乌龟悠然',   'turtle',  'rare',   30,   '慢悠悠的小乌龟，背着小绿壳，走得慢但从不缺席',                   'turtle');
+  ('turtle',   '乌龟悠然',   'turtle',  'rare',   30,   '慢悠悠的小乌龟，背着小绿壳，走得慢但从不缺席',                   'turtle'),
+  ('capybara', '卡皮·巴拉', 'capybara', 'legend', 50,  '佛系水豚，泡在温水里能发呆一整天，据说和谁都能处成朋友',          'capybara');
 
 -- -------------------------------------------------------------
 -- 10. pet_stage 形态（每只宠物 3 形态：幼年 1-4 / 成长 5-9 / 终极 10）

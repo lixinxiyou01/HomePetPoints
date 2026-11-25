@@ -16,7 +16,7 @@
 HomePetPoints/
 ├── db/
 │   ├── schema.sql        # 27 张表结构（utf8mb4 / InnoDB），字段与枚举均为最新
-│   ├── seed.sql          # 初始数据：16 只宠物（12 生肖 + 独角兽 / 熊猫 / 月影灵狐 / 乌龟悠然）/ 48 形态 / 10 等级 / 26 个道具（与线上一致）
+│   ├── seed.sql          # 初始数据：17 只宠物（12 生肖 + 独角兽 / 熊猫 / 月影灵狐 / 乌龟悠然 / 卡皮巴拉）/ 51 形态 / 10 等级 / 26 个道具（与线上一致）
 │   ├── migrations/       # 增量迁移（含题库数据 2026-11-21-quiz.sql）
 │   └── archive/          # 历史迁移脚本（内容已合并进 schema+seed，仅留档备查）
 ├── server/
@@ -34,9 +34,9 @@ HomePetPoints/
 │   ├── js/app.js             # 路由与双端页面
 │   ├── js/zodiac.js          # 宠物 SVG 形象（16 种，3D 立绘缺失时的兜底）
 │   ├── assets/pets/3d/       # 3D 立绘：<species>-1 | <species> | <species>-3（640 + @256）
-│   ├── assets/pets/_sheet.png# 宠物总览图（16 只）
+│   ├── assets/pets/_sheet.png# 宠物总览图（17 只）
 │   ├── assets/items/         # 道具图标：<code>.png(512) + <code>@128.png + _sheet.png
-│   └── pets-preview.html     # 形象预览（16 只 × 三阶段，共 48 格）
+│   └── pets-preview.html     # 形象预览（17 只 × 三阶段，共 51 格）
 ├── _stagegen/            # 三阶段立绘的 AI 原始图（按 <species>-baby|adult 分目录）
 ├── _itemgen/             # 道具图标的 AI 原始图（按 <code> 分目录）
 ├── tools/                # 图片处理：_stage_pets.py（三阶段立绘）/ _suit_pets.py（套装立绘：rembg 抠图+对齐底图）/
@@ -133,9 +133,9 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   再把答案那个字遮成 **○**（否则释义里直接写着答案，等于送分）。口算和英语单词没有释义。
 - 年级未填时按 2 年级出题，孩子端会提示去家长端补填。
 
-## 宠物形象（16 只 · 3D 立绘）
+## 宠物形象（17 只 · 3D 立绘）
 
-- **物种**：十二生肖（子鼠/丑牛/寅虎/卯兔/辰龙/巳蛇/午马/未羊/申猴/酉鸡/戌狗/亥猪）+ 星光独角兽（unicorn）+ 熊猫（panda）+ 月影灵狐（moonfox）+ 乌龟悠然（turtle），共 **16 只**。
+- **物种**：十二生肖（子鼠/丑牛/寅虎/卯兔/辰龙/巳蛇/午马/未羊/申猴/酉鸡/戌狗/亥猪）+ 星光独角兽（unicorn）+ 熊猫（panda）+ 月影灵狐（moonfox）+ 乌龟悠然（turtle）+ 卡皮巴拉（capybara），共 **17 只**。
 - **3D 立绘**：`public/assets/pets/3d/` 下每只生肖有 3 张独立立绘（见下方三阶段），均为 640×640 透明 PNG + `@256.png` 缩略图。
   由 AI 生成后经 rembg 抠图、边缘清理、统一留白处理，画风为呆萌毛绒 / 柔性体积光。
   源图与处理脚本：`_stagegen/`（AI 原始图 png/jpg，按 `<species>-baby|teen|adult` 分目录）、`tools/_stage_pets.py`（抠图 + 分阶段留白）、`tools/stage-compare.js`（三阶段对照图）、`_stagegen/_sheets.py`（重建 `_stages.png` / `_sheet.png` 总览）。
@@ -155,7 +155,7 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   因此断图不会出现空舞台。
 - **交互动效**：抚摸 → 爱心 + 挤压弹跳；喂食 → 咀嚼律动 + 飘 EXP；清洁 → 摇摆 + 泡泡；玩耍 → 跳跃；
   平时呼吸浮动；跨阶段触发全屏「进化啦！」演出。
-- **预览页**：`/pets-preview.html` 展示 16 只 × 3 阶段（48 格，每格是独立立绘），点击触发抚摸动效；三阶段总览图 `/assets/pets/3d/_stages.png`（3 行 × 16 列）。
+- **预览页**：`/pets-preview.html` 展示 17 只 × 3 阶段（51 格，每格是独立立绘），点击触发抚摸动效；三阶段总览图 `/assets/pets/3d/_stages.png`（3 行 × 17 列）。
 - **多宠物与切换**：`user_pet` 中同一孩子可拥有多只，`is_active` 标记当前出战（同一时刻至多一只）。
   - 宠物页在拥有 ≥2 只时显示「我的宠物」横向切换栏（缩略图 + 名字 + 等级，当前出战高亮），点击即调用 `PATCH /api/pets/:id/active`。
   - 商城领养成功后会询问「是否立即出战」，选否则仅收藏、之后在宠物页切换。

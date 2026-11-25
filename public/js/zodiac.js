@@ -1,7 +1,7 @@
 /* 宠物形象系统（呆萌 Q 版 · 初/中/高三阶段）
  * 纯 SVG 参数化绘制：可缩放、可按部位做动画。
  * 用法：Zodiac.svg(species, stage) → SVG 字符串；Zodiac.thumb(species) → 小图。
- * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle
+ * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle,capybara
  */
 (function () {
   'use strict';
@@ -32,6 +32,7 @@
     panda:   { main: '#f7f7f9', dark: '#dcdce2', light: '#ffffff', belly: '#ffffff', blush: '#ffb3c7', nose: '#3c3c44', patch: '#33333c', inner: '#4a4a55' },
     moonfox: { main: '#f8f6fc', dark: '#e0d8ef', light: '#ffffff', belly: '#ffffff', blush: '#ffb3c7', nose: '#6d5a86', inner: '#d9c6f2', accent: '#9a7bd0' },
     turtle:  { main: '#a9e5a0', dark: '#7ac57a', light: '#e9ffe4', belly: '#fff6cf', blush: '#ffb3c7', nose: '#5b8f55', shell: '#3f8f5a', shellLight: '#6cba7d', shellDark: '#2c6b41' },
+    capybara: { main: '#b99a76', dark: '#8f7355', light: '#dfc9ab', belly: '#f0e2cc', blush: '#f0a9a2', nose: '#5f4a35' },
   };
   const NAMES = {
     rat: '子鼠', ox: '丑牛', tiger: '寅虎', rabbit: '卯兔', dragon: '辰龙', snake: '巳蛇',
@@ -40,6 +41,7 @@
     panda: '熊猫',
     moonfox: '月影灵狐',
     turtle: '乌龟悠然',
+    capybara: '卡皮巴拉',
   };
 
   // ---------- 绘图小工具 ----------
@@ -319,6 +321,19 @@
       const nostril = ell(100 - H.r * 0.07, HYv + H.r * 0.245, H.r * 0.022, H.r * 0.016, p.nose, 'opacity="0.55"')
         + ell(100 + H.r * 0.07, HYv + H.r * 0.245, H.r * 0.022, H.r * 0.016, p.nose, 'opacity="0.55"');
       return { tail, back: '', front: scales + nostril };
+    },
+    capybara(H, B, p) {
+      const HYv = HY(H);
+      // 水豚：几乎没有尾巴；小圆耳偏后；吻部极宽扁，两个鼻孔在上缘
+      const ear = (cx) => circ(cx, HYv - H.r * 0.72, H.r * 0.17, p.dark)
+        + circ(cx, HYv - H.r * 0.72, H.r * 0.10, p.nose, 'opacity="0.30"');
+      const back = ear(100 - H.r * 0.60) + ear(100 + H.r * 0.60);
+      const my = HYv + H.r * 0.36;
+      const front = ell(100, my, H.r * 0.54, H.r * 0.30, p.belly)
+        + ell(100 - H.r * 0.17, my - H.r * 0.06, H.r * 0.052, H.r * 0.036, p.nose)
+        + ell(100 + H.r * 0.17, my - H.r * 0.06, H.r * 0.052, H.r * 0.036, p.nose)
+        + `<path d="M ${f(100 - H.r * 0.20)} ${f(my + H.r * 0.12)} q ${f(H.r * 0.20)} ${f(H.r * 0.14)} ${f(H.r * 0.40)} 0" fill="none" stroke="${p.nose}" stroke-width="${f(H.r * 0.04)}" stroke-linecap="round" opacity="0.65"/>`;
+      return { tail: '', back, front };
     },
   };
 

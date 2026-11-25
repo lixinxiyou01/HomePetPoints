@@ -58,7 +58,7 @@ function renderPage(hash, session) {
   // --- 1. 管理列表与权限 ---
   console.log('\n[1] 管理列表与权限');
   const admin = (await api('GET', '/pets/admin', null, pt)).data;
-  check('管理列表返回 16 只宠物', admin.length === 16, admin.length);
+  check('管理列表返回 17 只宠物', admin.length === 17, admin.length);
   const dog = admin.find(p => p.code === 'dog');
   const rat = admin.find(p => p.code === 'rat');
   check('带全局默认价且未自定义', dog.price === 280 && dog.base_price === 280 && !dog.customized,
@@ -100,7 +100,7 @@ function renderPage(hash, session) {
   await api('PATCH', '/pets/admin/' + pig.id, { enabled: false }, pt);
   const afterOff = (await api('GET', '/pets/templates', null, login.token)).data;
   check('孩子商城不再显示已下架宠物', !afterOff.find(p => p.code === 'pig'), afterOff.length);
-  check('商城剩 14 只', afterOff.length === 14, afterOff.length);
+  check('商城少掉下架的那只（17 → 16）', afterOff.length === 16, afterOff.length);
   check('下架后领养被拒', (await api('POST', '/pets/adopt', { petTemplateId: pig.id }, login.token)).code !== 0);
   const adminOff = (await api('GET', '/pets/admin', null, pt)).data.find(p => p.code === 'pig');
   check('管理页仍可见（已下架）', !!adminOff && adminOff.enabled === 0);
@@ -129,9 +129,9 @@ function renderPage(hash, session) {
   const petTab = doc.querySelector('[data-sa-cat="pet"]');
   check('有宠物分类按钮', !!petTab);
   petTab.click(); await sleep(120);
-  check('宠物页渲染 16 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 16,
+  check('宠物页渲染 17 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 17,
     doc.querySelectorAll('[data-sa-pet-edit]').length);
-  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 16);
+  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 17);
   check('宠物行显示领养价', /\d+ 分/.test(doc.getElementById('sa_list').textContent));
   doc.querySelector('[data-sa-pet-edit]').click(); await sleep(60);
   check('编辑弹窗有领养价输入', !!doc.getElementById('sa_pet_price'));

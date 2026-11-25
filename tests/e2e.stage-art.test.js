@@ -119,7 +119,7 @@ async function api(method, p, body, token) {
   Array.from(w2.document.querySelectorAll('script:not([src])')).forEach((s) => w2.eval(s.textContent));
   await sleep(300);
   const imgs = Array.from(dom.window.document.querySelectorAll('#grid img.pet-3d'));
-  check('预览页渲染 48 张立绘', imgs.length === 48, imgs.length);
+  check('预览页渲染全部立绘（17 只 × 3 阶段）', imgs.length === 51, imgs.length);
   const bad = imgs.filter((im) => {
     const sp = im.dataset.species, st = Number(im.dataset.stage);
     return im.getAttribute('src') !== `/assets/pets/3d/${sp}${SUF[st]}.png`;
