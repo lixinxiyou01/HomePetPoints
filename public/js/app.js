@@ -488,15 +488,17 @@
   function lastSet(patch) { try { localStorage.setItem(LAST_KEY, JSON.stringify(Object.assign(lastGet(), patch))); } catch (e) {} }
 
   // 家庭码只允许 6 位大写字母数字（生成规则已排除易混字符）
+  // 家庭码统一按「大写字母/数字、最长 12 位」处理（自定义码 4~12 位，自动生成的是 6 位）
+  const CODE_MAX = 12;
   function normCode(el) {
     el.addEventListener('input', () => {
-      const v = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const v = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_MAX);
       if (el.value !== v) el.value = v;
     });
   }
   const CODE_HTML = (id, val) =>
-    `<input id="${id}" class="code-input" maxlength="6" autocapitalize="characters" autocomplete="off"
-       spellcheck="false" placeholder="６ 位家庭码" value="${esc(val || '')}" />`;
+    `<input id="${id}" class="code-input" maxlength="${CODE_MAX}" autocapitalize="characters" autocomplete="off"
+       spellcheck="false" placeholder="家庭码（4~12 位）" value="${esc(val || '')}" />`;
 
   function renderAuth() {
     app.className = '';
@@ -586,14 +588,24 @@
       <label class="field">你的昵称</label><input id="r_nick" placeholder="如：爸爸 / 妈妈" autocomplete="nickname" />
       <label class="field">登录密码</label><input id="r_pwd" type="password" placeholder="至少 6 位" autocomplete="new-password" />
       <label class="field">家庭名称</label><input id="r_fam" placeholder="如：幸福之家" autocomplete="off" />
+      <label class="field">家庭码（可选）</label>
+      <input id="r_code" class="code-input" maxlength="${CODE_MAX}" autocapitalize="characters" autocomplete="off"
+             spellcheck="false" placeholder="留空自动生成" />
+      <div class="hint" style="margin-top:5px">4~12 位字母或数字，家长和孩子都用它登录；留空则自动生成 6 位</div>
       <button class="btn btn-primary btn-block" id="b_reg">创建家庭</button>`;
+    normCode($('#r_code'));
 
     const go = async () => {
       const nick = $('#r_nick').value.trim(), pwd = $('#r_pwd').value, fam = $('#r_fam').value.trim();
+      const code = $('#r_code').value.trim();
       if (!nick || !pwd) { formError('昵称和密码不能为空', !nick ? '#r_nick' : '#r_pwd'); return; }
+      if (!fam) { formError('家庭名称不能为空', '#r_fam'); return; }
+      if (code && code.length < 4) { formError('家庭码至少 4 位', '#r_code'); return; }
       const b = $('#b_reg'); b.disabled = true;
       try {
-        const d = await api('/auth/register', 'POST', { nickname: nick, password: pwd, familyName: fam });
+        const body = { nickname: nick, password: pwd, familyName: fam };
+        if (code) body.inviteCode = code;
+        const d = await api('/auth/register', 'POST', body);
         store.token = d.token; store.user = d.user; store.family = d.family; store.save();
         lastSet({ code: d.family.inviteCode, parentNick: nick });
         popup('家庭已创建，家庭码：' + d.family.inviteCode);
@@ -601,7 +613,7 @@
       } catch (e) { showError(e.message); b.disabled = false; }
     };
     $('#b_reg').onclick = go;
-    ['#r_nick', '#r_pwd', '#r_fam'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
+    ['#r_nick', '#r_pwd', '#r_fam', '#r_code'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
   }
 
   // 孩子登录：输入家庭码 → 只列出这个家庭真实的孩子 → 只有一个则自动选中（不用每次选头像）
@@ -650,7 +662,8 @@
 
     async function load() {
       const code = codeEl.value.trim();
-      if (code.length !== 6) { kids = []; sel = null; kidsEl.innerHTML = ''; btn.disabled = true; return; }
+      // 家庭码 4~12 位（自动生成的是 6 位），不足 4 位不查，免得边输边报「家庭不存在」
+      if (code.length < 4) { kids = []; sel = null; kidsEl.innerHTML = ''; btn.disabled = true; return; }
       kidsEl.innerHTML = '<div class="hint" style="margin-top:10px">正在查找孩子…</div>';
       try {
         const list = await api('/auth/child-profiles?inviteCode=' + encodeURIComponent(code));
@@ -697,7 +710,7 @@
     if (pinEl) pinEl.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
     btn.onclick = submit;
 
-    if (codeEl.value.length === 6) load();
+    if (codeEl.value.trim().length >= 4) load();
   }
 
   // ---------------- 家长端骨架 ----------------
@@ -826,14 +839,15 @@
     try { d = await api('/quiz/detail?childId=' + childId); }
     catch (e) { closeModal(); showError(e.message); return; }
     const list = Array.isArray(d.list) ? d.list : [];
-    const ORDER = ['math', 'poem', 'idiom', 'word'];
+    const ORDER = ['math', 'poem', 'idiom', 'word', 'wordcraft'];
     const META = {
       math: { ic: '🧮', n: '口算题' },
       poem: { ic: '📖', n: '古诗接句' },
       idiom: { ic: '🀄', n: '成语填字' },
       word: { ic: '🔤', n: '英语单词' },
+      wordcraft: { ic: '📝', n: '识字组词' },
     };
-    const byType = { math: [], poem: [], idiom: [], word: [] };
+    const byType = { math: [], poem: [], idiom: [], word: [], wordcraft: [] };
     list.forEach(a => { (byType[a.type] = byType[a.type] || []).push(a); });
     const sum = {};
     (Array.isArray(d.types) ? d.types : []).forEach(t => { sum[t.type] = t; });
@@ -2004,14 +2018,16 @@
   }
 
   // ---------------- 孩子：每日答题 ----------------
-  // 四类任务：口算（按年级出题、填答案）、古诗接句（随机诗 · 随机句 · 四选一）、
-  // 成语（填字、四选一）、英语单词（按年级词库挖空、填完整单词）
+  // 五类任务：口算（按年级出题、填答案）、古诗接句（随机诗 · 随机句 · 四选一）、
+  // 成语（填字、四选一）、英语单词（按年级词库挖空、填完整单词）、
+  // 识字组词（词语挖空、四选一，干扰项是同音/形近字）
   // 出题、判分、发分全在服务端；同一天每类只入账一次，但可以无限次练习。
   const QZ_META = {
     math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
     poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
     idiom: { icon: '🀄', sub: '成语填字，选出缺的那个字' },
     word: { icon: '🔤', sub: '看中文写英语单词，把空缺的字母补全' },
+    wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
   };
   let qzRun = null;
 
@@ -2020,18 +2036,29 @@
   }
 
   // ---------------- 打开应用时的「今日任务」提醒 ----------------
-  // 每次打开应用只弹一次：内存标记在新的 JS 环境（重新打开 App）里才会重置，
-  // 所以切路由 / 回到前台重渲染都不会再骚扰孩子；已被打满 / 全做完则静默。
+  // 每次打开应用只检查一次：内存标记在新的 JS 环境（重新打开 App）里才会重置，
+  // 所以切路由 / 回到前台重渲染都不会再骚扰孩子；
+  // 另外加一层冷却：同一个孩子 5 分钟内最多弹一次（localStorage 记时间戳，
+  // 杀掉 App 重进也不会马上再弹，避免孩子翻几个页面就被拦一次）。
   let quizNudgeShown = false;
+  const NUDGE_GAP = 5 * 60 * 1000;
+  function nudgeStoreKey() { return 'hpp_quiz_nudge_' + ((store.user && store.user.id) || 0); }
+  function nudgeCooling() {
+    try { const t = Number(localStorage.getItem(nudgeStoreKey()) || 0) || 0; return Date.now() - t < NUDGE_GAP; } catch (e) { return false; }
+  }
+  function nudgeMarkShown() { try { localStorage.setItem(nudgeStoreKey(), String(Date.now())); } catch (e) {} }
+
   function maybeQuizNudge() {
     if (quizNudgeShown) return;
     if (!store.token || !store.user || store.user.role !== 'child') return;
     quizNudgeShown = true;
+    if (nudgeCooling()) return;          // 刚提醒过，这次打开就不打扰了
     setTimeout(async () => {
       // 已经在答题页 / 已在答题中 / 有别的弹窗 / 正在放成就动画 → 都不打断
       if (currentHash().startsWith('#/c/quiz')) return;
       if (document.querySelector('.qn-overlay, .ach-overlay')) return;
       if (document.querySelector('#modal:not(.hidden)')) return;
+      if (nudgeCooling()) return;
       // 还没有宠物的孩子优先去「免费自选」，别拿弹窗挡着他挑宠物；
       // 不消耗这一次的提示机会，选好宠物后下一次渲染仍会提醒。
       let pet = null;
@@ -2043,6 +2070,7 @@
       const todo = types.filter(t => !(t.today && Number(t.today.awarded) > 0));
       if (!todo.length) return;
       if (document.querySelector('.qn-overlay, .ach-overlay')) return;
+      nudgeMarkShown();
       showQuizNudge(todo, types, pet);
     }, 700);
   }
@@ -2059,6 +2087,7 @@
       poem: { icon: '📖', tag: '古诗接句' },
       idiom: { icon: '🀄', tag: '成语' },
       word: { icon: '🔤', tag: '英语单词' },
+      wordcraft: { icon: '📝', tag: '识字组词' },
     };
     const ov = document.createElement('div');
     ov.className = 'qn-overlay';
@@ -2154,9 +2183,15 @@
           const td = t.today || {};
           const done = Number(td.awarded) > 0;
           const tried = Number(td.tries) > 0;
+          const draft = (st.drafts || {})[t.type] || null;
           const bestTotal = Number(td.total) || t.total;
-          const pct = done ? 100 : (tried ? Math.round(Number(td.best) / Math.max(1, bestTotal) * 100) : 0);
+          const pct = done ? 100
+            : draft ? Math.round(Number(draft.answered) / Math.max(1, Number(draft.total) || t.total) * 100)
+              : (tried ? Math.round(Number(td.best) / Math.max(1, bestTotal) * 100) : 0);
           const meta = QZ_META[t.type] || { icon: '✏️', sub: '' };
+          const btnLabel = done ? '再练'
+            : draft ? `继续 ${Number(draft.answered) || 0}/${Number(draft.total) || t.total}`
+              : tried ? '继续' : '开始';
           return `<div class="qz-card ${done ? 'done' : ''}">
             <div class="qz-ic">${meta.icon}</div>
             <div class="qz-main">
@@ -2164,8 +2199,9 @@
               <div class="qz-desc">${esc(meta.sub)} · 答对 ${t.pass} 题得 ${t.score} 分</div>
               <div class="qz-prog"><span style="width:${pct}%"></span></div>
               ${tried ? `<div class="qz-last">今天练了 ${td.tries} 次，最好 ${td.best}/${bestTotal}</div>` : ''}
+              ${draft ? `<div class="qz-last qz-last-draft">上次答到 ${Number(draft.answered) || 0}/${Number(draft.total) || t.total}，还没交卷</div>` : ''}
             </div>
-            <button class="btn ${done ? 'btn-ghost' : 'btn-primary'} btn-sm qz-go" data-qz="${t.type}">${done ? '再练' : tried ? '继续' : '开始'}</button>
+            <button class="btn ${done ? 'btn-ghost' : 'btn-primary'} btn-sm qz-go" data-qz="${t.type}">${btnLabel}</button>
           </div>`;
         }).join('')}
       </div>
@@ -2253,11 +2289,28 @@
     else showTab(st);
   }
 
-  async function startQuiz(box, type) {
+  async function startQuiz(box, type, opts) {
     box.innerHTML = '<div class="center-loading">出题中…</div>';
     let d;
-    try { d = await api('/quiz/start', 'POST', { type }); }
+    try { d = await api('/quiz/start', 'POST', { type, fresh: !!(opts && opts.fresh) }); }
     catch (e) { showError(e.message); childQuiz(box); return; }
+    const qs = d.questions || [];
+    // 续答：服务端把上次的题面、已填答案、逐题判定一起带回来
+    const restored = Array.isArray(d.answers) && d.answers.length === qs.length;
+    const answers = restored ? d.answers.map(a => (a == null ? '' : String(a))) : new Array(qs.length).fill('');
+    const helped = new Set();
+    const helpInfo = {};
+    const checked = {};
+    if (restored) {
+      Object.keys(d.checked || {}).forEach((k) => {
+        const c = d.checked[k] || {};
+        checked[k] = { ok: !!c.ok, answer: c.answer, helped: !!c.helped };
+        if (c.helped) {
+          helped.add(Number(k));
+          helpInfo[k] = { answer: c.answer };
+        }
+      });
+    }
     qzRun = {
       type: d.type,
       name: d.name || (QZ_META[type] || {}).name || '',
@@ -2266,18 +2319,32 @@
       total: d.total,
       passLine: d.passLine,
       score: d.score,
-      questions: d.questions || [],
-      answers: new Array((d.questions || []).length).fill(''),
+      questions: qs,
+      answers,
       retestCount: Number(d.retestCount) || 0,
-      helped: new Set(),        // 按过「不会」的题号
-      helpInfo: {},             // 题号 -> 讲解数据（重绘时显示正确答案）
-      checked: {},              // 题号 -> {ok, answer}：本题已判分（锁住，避免反复改答案）
-      cur: 0,
+      helped,                   // 按过「不会」的题号
+      helpInfo,                 // 题号 -> 讲解数据（重绘时显示正确答案）
+      checked,                  // 题号 -> {ok, answer}：本题已判分（锁住，避免反复改答案）
+      cur: d.resumed ? Math.min(Number(d.cur) || 0, Math.max(0, qs.length - 1)) : 0,
+      resumed: !!d.resumed,
       submitting: false,
       result: null,
     };
     if (!qzRun.total) { showError('题库暂时没有题目'); childQuiz(box); return; }
+    if (qzRun.resumed && answers.some(a => (a || '').trim())) {
+      toast(`接着上次的进度，从第 ${qzRun.cur + 1} 题继续`);
+    }
     drawQuizPlay(box);
+  }
+
+  // 保存答题进度：每答一题、翻页、退出时各存一次。
+  // 失败静默（网络抖动时最多丢最后一步，不影响已经答的题）。
+  function saveQuizProgress() {
+    const r = qzRun;
+    if (!r || r.submitting || r.result || !r.token) return;
+    api('/quiz/progress', 'POST', { token: r.token, answers: r.answers, cur: r.cur })
+      .then((d) => { if (d && d.token) r.token = d.token; })
+      .catch(() => {});
   }
 
   function drawQuizPlay(box) {
@@ -2292,7 +2359,8 @@
     const ck = (r.checked || {})[r.cur] || null;
     const head = q.hint ? esc(q.hint)
       : (r.type === 'math' ? `${r.grade} 年级口算`
-        : r.type === 'word' ? `${r.grade} 年级英语单词` : '');
+        : r.type === 'word' ? `${r.grade} 年级英语单词`
+          : r.type === 'wordcraft' ? `${r.grade} 年级识字组词` : '');
     box.innerHTML = `
       <div class="qz-play">
         <div class="qz-top">
@@ -2341,18 +2409,27 @@
       nextStep();
     });
     const prev = document.getElementById('qz_prev');
-    if (prev) prev.onclick = () => { if (r.cur > 0) { r.cur--; drawQuizPlay(box); } };
+    if (prev) prev.onclick = () => { if (r.cur > 0) { r.cur--; saveQuizProgress(); drawQuizPlay(box); } };
     const next = document.getElementById('qz_next');
     if (next) next.onclick = () => nextStep();
     const hb = document.getElementById('qz_help');
     if (hb) hb.onclick = () => qzAskHelp(box);
     const exit = document.getElementById('qz_exit');
-    if (exit) exit.onclick = async () => {
-      if (await confirmDialog('退出答题', '现在退出，这一次的作答不会保存，确定吗？')) childQuiz(box);
+    if (exit) exit.onclick = () => {
+      saveQuizProgress();                 // 退出前再存一次，答到哪儿都记得住
+      modal({
+        title: '退出答题',
+        body: `<div class="modal-body">进度已经保存，下次进来可以接着答（第 <b>${r.cur + 1}</b> 题）。</div>`,
+        actions: [
+          { label: '换一批题', cls: 'btn-ghost', onClick: () => startQuiz(box, r.type, { fresh: true }) },
+          { label: '继续答', cls: 'btn-ghost' },
+          { label: '保存退出', cls: 'btn-primary', onClick: () => childQuiz(box) },
+        ],
+      });
     };
 
     function advance() {
-      if (r.cur < r.total - 1) { r.cur++; drawQuizPlay(box); }
+      if (r.cur < r.total - 1) { r.cur++; saveQuizProgress(); drawQuizPlay(box); }
       else submitQuiz(box);
     }
 
@@ -2370,6 +2447,7 @@
       r.checking = false;
       r.checked[idx] = res;
       drawQuizPlay(box);                               // 先落锁定态，再做反馈
+      saveQuizProgress();                              // 答一题存一次，退出也能接着答
       if (res.ok) {
         r.fx = true;
         playCorrectFx(box, () => { r.fx = false; advance(); });
@@ -2432,6 +2510,7 @@
     r.answers[idx] = '__HELP__';     // 服务端会判为错，等于「这题不会」
     r.helpInfo[idx] = d;
     r.checked[idx] = { ok: false, answer: d.answer, helped: true };
+    saveQuizProgress();
     const head = d.type === 'poem'
       ? `《${d.title || ''}》${d.author || ''}`
       : (d.title || '');

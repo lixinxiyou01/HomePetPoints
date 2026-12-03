@@ -15,8 +15,8 @@
 ```
 HomePetPoints/
 ├── db/
-│   ├── schema.sql        # 27 张表结构（utf8mb4 / InnoDB），字段与枚举均为最新
-│   ├── seed.sql          # 初始数据：17 只宠物（12 生肖 + 独角兽 / 熊猫 / 月影灵狐 / 乌龟悠然 / 卡皮巴拉）/ 51 形态 / 10 等级 / 26 个道具（与线上一致）
+│   ├── schema.sql        # 32 张表结构（utf8mb4 / InnoDB），字段与枚举均为最新
+│   ├── seed.sql          # 初始数据：19 只宠物（12 生肖 + 独角兽 / 熊猫 / 月影灵狐 / 乌龟悠然 / 卡皮巴拉 / 布偶糯糯 / 松鼠蓬蓬）/ 57 形态 / 10 等级 / 26 个道具（与线上一致）
 │   ├── migrations/       # 增量迁移（含题库数据 2026-11-21-quiz.sql）
 │   └── archive/          # 历史迁移脚本（内容已合并进 schema+seed，仅留档备查）
 ├── server/
@@ -26,7 +26,7 @@ HomePetPoints/
 │   ├── middleware/auth.js
 │   ├── services/         # account（记账/对账）、pet（衰减/互动/升级）
 │   ├── routes/           # auth/families/members/rules/points/applies/
-│   │                      rewards/redemptions/pets/items/stats/todos
+│   │                      rewards/redemptions/pets/items/stats/todos/quiz/platform
 │   └── utils/            # response / id / audit / handler
 ├── public/               # 前端
 │   ├── index.html            # 单页应用入口
@@ -34,9 +34,9 @@ HomePetPoints/
 │   ├── js/app.js             # 路由与双端页面
 │   ├── js/zodiac.js          # 宠物 SVG 形象（16 种，3D 立绘缺失时的兜底）
 │   ├── assets/pets/3d/       # 3D 立绘：<species>-1 | <species> | <species>-3（640 + @256）
-│   ├── assets/pets/_sheet.png# 宠物总览图（17 只）
+│   ├── assets/pets/_sheet.png# 宠物总览图（19 只）
 │   ├── assets/items/         # 道具图标：<code>.png(512) + <code>@128.png + _sheet.png
-│   └── pets-preview.html     # 形象预览（17 只 × 三阶段，共 51 格）
+│   └── pets-preview.html     # 形象预览（19 只 × 三阶段，共 57 格）
 ├── _stagegen/            # 三阶段立绘的 AI 原始图（按 <species>-baby|adult 分目录）
 ├── _itemgen/             # 道具图标的 AI 原始图（按 <code> 分目录）
 ├── tools/                # 图片处理：_stage_pets.py（三阶段立绘）/ _suit_pets.py（套装立绘：rembg 抠图+对齐底图）/
@@ -55,7 +55,7 @@ HomePetPoints/
 mysql -h 127.0.0.1 -P 3366 -u root -p -e "CREATE DATABASE IF NOT EXISTS homepet_points CHARACTER SET utf8mb4;"
 mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/schema.sql
 mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/seed.sql
-# 答题题库：成语填字 456 题 + 小学必背古诗 111 首 + 英语单词 611 词（题目现场随机生成），均幂等可重复执行
+# 答题题库：成语填字 456 题 + 小学必背古诗 111 首 + 英语单词 611 词 + 识字组词 360 题（题目现场随机生成），均幂等可重复执行
 mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/migrations/2026-11-21-quiz.sql
 mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/migrations/2026-11-21-quiz-poem.sql
 mysql -h 127.0.0.1 -P 3366 -u root -p homepet_points < db/migrations/2026-11-25-quiz-word.sql
@@ -105,7 +105,7 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
 
 ## 每日答题（孩子端「答题」）
 
-- **四类任务**，各自独立计分、每天每类只入账一次（流水幂等键 `quiz:{userId}:{type}:{日期}`），**可以无限次练习**：
+- **五类任务**，各自独立计分、每天每类只入账一次（流水幂等键 `quiz:{userId}:{type}:{日期}`），**可以无限次练习**：
 
   | 类型 | 题量 | 达标线 | 奖励 | 出题方式 |
   |------|------|--------|------|----------|
@@ -113,29 +113,37 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   | 古诗接句 `poem` | 10 | 9 | 5 分 | 诗库 111 首（小学必背 75 首 ∪ 80 首 + 教材增补），每卷随机抽 10 首不同诗，再随机抽句、随机挖上句或下句做接句填空 |
   | 成语 `idiom` | 10 | 9 | 5 分 | 从 228 个常见成语随机挖字，四选一 |
   | 英语单词 `word` | 10 | 9 | 5 分 | 按 `user.grade` 从 `quiz_word`（611 词，1~6 年级各 100 词以上，依据人教版 PEP 常用词分组）抽词：题干为「中文释义（a_p_e）」，保留首字母、随机挖掉 1~2 个字母，孩子补全并填写完整单词（不区分大小写） |
+  | 识字组词 `wordcraft` | 10 | 9 | 5 分 | 按 `user.grade` 从 `quiz_wordcraft`（360 题，1~6 年级各 60 题）抽词：词语挖掉一个字、四选一，如「花（ ）」→ 园；干扰项是同音/形近字，人工校对确保只有正确答案能组成该词 |
 
 - **答案不下发**：题干 + 正确答案一起用 AES-256-GCM 密封进票据（`server/services/quiz.js` 的 `seal/unseal`），客户端只拿密文，判分全在服务端；票据绑定 userId、题型、自然日，120 分钟过期。
+- **答题进度会保存**（2026-11-26）：每答一题往 `quiz_draft` 写一次（孩子+题型+自然日唯一，存题面票据 + 已填答案 + 当前题号），
+  中途退出后重进 App、甚至换了设备，点「继续 3/10」接的还是同一张卷子（题目、选项、已答判定都不变）。
+  草稿里存的是密封票据，票据过了 120 分钟有效期也能解出原题、**原样重签**一张新有效期，孩子无感；跨天的草稿自动丢弃。
+  交卷成功 / 点「换一批题」会清掉草稿。接口：`POST /quiz/progress`（存进度）、`POST /quiz/start`（默认续答，`{fresh:true}` 换一批）。
 - **防重复**：每张卷子带 `token_id`，重复提交（网络重试/刷新）直接回放首次结果，不重复计次、不重复发分。
-- **发分**：走 `postTransaction`（`type='bonus'`、`rule_name_snapshot='每日口算/古诗接句/成语/英语单词'`），账本、统计、徽章全部自动生效；不依赖 `point_rule`，老家庭无需额外配置。
+- **发分**：走 `postTransaction`（`type='bonus'`、`rule_name_snapshot='每日口算/古诗接句/成语/英语单词/识字组词'`），账本、统计、徽章全部自动生效；不依赖 `point_rule`，老家庭无需额外配置。
 - **错题本**（2026-11-21）：答错的题自动入库 `quiz_wrong`（同题型 + 归一化题干去重，`qkey=sha1(type|prompt)`），
   之后出题**优先塞进卷子前面**（每卷最多 `config.quiz.retestMax=6` 道，题面带「错题复测」标），复测答对 → `status=fixed`（已复测），
   不再占用优先名额；又错一次 → 自动回到待复测且 `wrong_count+1`。选择题按入库时的选项原样重出，口算 / 英语单词按原题重做。
   孩子端答题页有「📕 错题本」卡（待复测/已复测两页，带正确答案与释义），家长端概览的今日答题卡也有入口。
-- **家长端**：概览页「📚 今日答题」卡片显示每个孩子四项状态（+N 分 / N/M 题 / 未开始），点「明细」看当天每次作答的逐题对错；
-  明细弹窗**按口算题 / 古诗接句 / 成语填字 / 英语单词四个分类分页**，每类显示练习次数与最佳成绩，每次作答点开即可看全部题目（对的也给答案，错的给出孩子填的答案与正确答案），默认展开每题型的最近一次。
+- **打开应用的任务提醒**：孩子每次打开 App 检查今日任务，没做完弹一张提醒卡（列出五项完成情况 + 去答题）；
+  同一个孩子 **5 分钟内最多弹一次**（时间戳存 `localStorage: hpp_quiz_nudge_<userId>`），切路由 / 回前台不会重复弹，全做完则不弹。
+- **家长端**：概览页「📚 今日答题」卡片显示每个孩子五项状态（+N 分 / N/M 题 / 未开始），点「明细」看当天每次作答的逐题对错；
+  明细弹窗**按口算题 / 古诗接句 / 成语填字 / 英语单词 / 识字组词五个分类分页**，每类显示练习次数与最佳成绩，每次作答点开即可看全部题目（对的也给答案，错的给出孩子填的答案与正确答案），默认展开每题型的最近一次。
 - **题库**：成语在 `quiz_bank`（456 题，`db/migrations/2026-11-21-quiz.sql`）；古诗在 `quiz_poem`（111 首，`db/migrations/2026-11-21-quiz-poem.sql`）；
-  英语单词在 `quiz_word`（611 词，按 1~6 年级分组，`db/migrations/2026-11-25-quiz-word.sql` + `2026-11-25-quiz-word-expand.sql`），取词顺序为「本年级 → 不高于本年级 → 全库」，不会给低年级出高年级词。
+  英语单词在 `quiz_word`（611 词，按 1~6 年级分组，`db/migrations/2026-11-25-quiz-word.sql` + `2026-11-25-quiz-word-expand.sql`），取词顺序为「本年级 → 不高于本年级 → 全库」，不会给低年级出高年级词；
+  识字组词在 `quiz_wordcraft`（360 题，按 1~6 年级各 60 题分组，`db/migrations/2026-11-28-quiz-wordcraft.sql`），题库字段为「词语 + 挖掉的字 + 3 个同音/形近干扰字 + 释义」，取词顺序同样是「本年级 → 不高于本年级 → 全库」。
   古诗题目不落库、每次 `buildQuiz` 现场生成：随机诗 → 随机分句 → 随机挖空，干扰项取「同字数、不同诗」的分句，所以同一首诗每次考的空位都可能不同。
   110 首原文取自 chinese-poetry 并按人教版/部编版教材逐首校对过异文（如「柳色新」「玉门关」「秋收万颗子」「青箬笠」「西北望长安」），另 20 首（词、乐府、清人诗）为人工录入。
 - **题目下方有释义**（2026-11-21）：古诗取 `quiz_poem.note`（111 首一句大意，**全部用现代汉语改写、刻意避开原句**，
   构建时用「释义与原文是否有 ≥4 字连续重合」脚本校验过，0 命中；运行时若大意里出现答案整句则整条不显示，兜底防泄题）；
   成语从 `quiz_bank.explain` 现算——去掉开头的「词：」、丢掉「旷开阔／怡愉快」这类逐字注释，只留最后那段真释义，
-  再把答案那个字遮成 **○**（否则释义里直接写着答案，等于送分）。口算和英语单词没有释义。
+  再把答案那个字遮成 **○**（否则释义里直接写着答案，等于送分）。识字组词的释义直接来自 `quiz_wordcraft.meaning`，同样把答案字遮成 **○**；口算没有释义。
 - 年级未填时按 2 年级出题，孩子端会提示去家长端补填。
 
-## 宠物形象（17 只 · 3D 立绘）
+## 宠物形象（19 只 · 3D 立绘）
 
-- **物种**：十二生肖（子鼠/丑牛/寅虎/卯兔/辰龙/巳蛇/午马/未羊/申猴/酉鸡/戌狗/亥猪）+ 星光独角兽（unicorn）+ 熊猫（panda）+ 月影灵狐（moonfox）+ 乌龟悠然（turtle）+ 卡皮巴拉（capybara），共 **17 只**。
+- **物种**：十二生肖（子鼠/丑牛/寅虎/卯兔/辰龙/巳蛇/午马/未羊/申猴/酉鸡/戌狗/亥猪）+ 星光独角兽（unicorn）+ 熊猫（panda）+ 月影灵狐（moonfox）+ 乌龟悠然（turtle）+ 卡皮巴拉（capybara）+ 布偶糯糯（ragdoll）+ 松鼠蓬蓬（squirrel），共 **19 只**。
 - **3D 立绘**：`public/assets/pets/3d/` 下每只生肖有 3 张独立立绘（见下方三阶段），均为 640×640 透明 PNG + `@256.png` 缩略图。
   由 AI 生成后经 rembg 抠图、边缘清理、统一留白处理，画风为呆萌毛绒 / 柔性体积光。
   源图与处理脚本：`_stagegen/`（AI 原始图 png/jpg，按 `<species>-baby|teen|adult` 分目录）、`tools/_stage_pets.py`（抠图 + 分阶段留白）、`tools/stage-compare.js`（三阶段对照图）、`_stagegen/_sheets.py`（重建 `_stages.png` / `_sheet.png` 总览）。
@@ -155,7 +163,7 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   因此断图不会出现空舞台。
 - **交互动效**：抚摸 → 爱心 + 挤压弹跳；喂食 → 咀嚼律动 + 飘 EXP；清洁 → 摇摆 + 泡泡；玩耍 → 跳跃；
   平时呼吸浮动；跨阶段触发全屏「进化啦！」演出。
-- **预览页**：`/pets-preview.html` 展示 17 只 × 3 阶段（51 格，每格是独立立绘），点击触发抚摸动效；三阶段总览图 `/assets/pets/3d/_stages.png`（3 行 × 17 列）。
+- **预览页**：`/pets-preview.html` 展示 19 只 × 3 阶段（57 格，每格是独立立绘），点击触发抚摸动效；三阶段总览图 `/assets/pets/3d/_stages.png`（3 行 × 19 列）。
 - **多宠物与切换**：`user_pet` 中同一孩子可拥有多只，`is_active` 标记当前出战（同一时刻至多一只）。
   - 宠物页在拥有 ≥2 只时显示「我的宠物」横向切换栏（缩略图 + 名字 + 等级，当前出战高亮），点击即调用 `PATCH /api/pets/:id/active`。
   - 商城领养成功后会询问「是否立即出战」，选否则仅收藏、之后在宠物页切换。
@@ -196,12 +204,30 @@ python tools/_suit_pets.py   # 抠图断点续跑（已有 _cut.png 跳过），
 
 | 道具 | 价格 | 行为 |
 |------|------|------|
-| 染色剂 | 100 分 | 首次使用某个配色 → 扣 1 个，记录到 `pet_color_unlock`；之后同一根宠物**切换已解锁配色免费**；「原色」永久免费 |
+| 染色剂 | 20 分 | 首次使用某个配色 → 扣 1 个，记录到 `pet_color_unlock`；之后同一根宠物**切换已解锁配色免费**；「原色」永久免费 |
 
 - 配色共 8 种（原色 / 樱花粉 / 柠檬黄 / 薄荷绿 / 天空蓝 / 葡萄紫 / 烈焰红 / 星空灰），表在 `server/services/petColor.js` 与 `public/js/app.js`（两份需同步）。
 - 上色用 `hue-rotate + saturate` 注入 CSS 变量 `--ph/--ps`，**只作用于立绘 `<img>`**；变量写在 `.pet-3d` 的 `filter` 里，避免覆盖掉原有投影。
 - 接口：`POST /api/pets/:id/color`（`colorKey` 传 `original` 即恢复原色）。
 - **染色 × 套装互斥**：套装颜色烤在图里，CSS 滤镜会把衣服染花。穿套装时配色板禁用（`.color-dots.disabled`）+ 点击 toast 拦截；后端仍允许写 `color_key`（脱下套装后颜色继续生效，不会被套装覆盖丢失）。
+
+## 商城与领养定价
+
+- **默认价 = 全局模板价**：`item_template.price` / `pet_template.price` 就是「新建家庭的初始化价格」。
+  新建家庭不复制任何覆盖行，直接读到全局价；家长改价只写 `family_item_setting` / `family_pet_setting`，
+  覆盖列 `NULL` = 跟随全局、无行 = 全部跟随。所以改默认价 = 用迁移按 `code` 逐条改全局模板，**不要按 id 批量回写**。
+- **2026-12-02 起默认价以「樱桃园🍒」家庭设定的价格为准**（迁移 `db/migrations/2026-12-02-shop-default-price.sql`）：
+
+  | 类别 | 默认价 |
+  |------|--------|
+  | 宠物 common（子鼠/丑牛/巳蛇/未羊/酉鸡/戌狗/亥猪/松鼠） | 20 分 |
+  | 宠物 rare（寅虎/卯兔/午马/申猴/熊猫/乌龟/布偶猫） | 30 分 |
+  | 宠物 legend（辰龙/独角兽/月影灵狐/卡皮巴拉） | 50 分 |
+  | 道具（樱桃园调低的 6 件） | 红苹果 4 / 玩具球 2 / 小窝 8 / 毛线球 3 / 飞盘 5 / 音乐盒 10 |
+  | 其余道具 | 保持原价（食品 2~20 / 清洁 2~15 / 玩具 2~10 / 套装 50·75·100 / 染色剂 20） |
+
+- 樱桃园此前用覆盖行把老生肖从 200/300/500 压到 20/30/50；定版后已把这些覆盖价清空（属性、描述的自定义保留），
+  该家庭看到的价格一字未变，只是从「家庭自定义」变成「跟随全局」，以后统一调价它会一起生效。
 
 ## 商城道具图标（卡通）
 
@@ -234,9 +260,30 @@ python tools/_suit_pets.py   # 抠图断点续跑（已有 _cut.png 跳过），
 | 道具 | `GET /items`、`POST /items/:id/buy`、`GET /items/inventory` |
 | 统计 | `GET /stats/overview|trend|rules-top` |
 | 待办 | `GET /todos` |
-| 答题 | 孩子：`GET /quiz/status`、`POST /quiz/start|submit`；家长：`GET /quiz/family|detail` |
+| 答题 | 孩子：`GET /quiz/status`、`POST /quiz/start|progress|check|help|submit`、`GET /quiz/wrong`；家长：`GET /quiz/family|detail`、`GET /quiz/wrong?childId=` |
+| 平台 | 超管：`POST /platform/login|change-password`、`GET /platform/me|stats|families|families/:id|logs`、`PATCH /platform/families/:id`、`POST /platform/families/:id/reset-owner-password` |
 
 统一返回结构：`{ code: 0, msg, data }`（`code=0` 表示成功）。
+
+## 平台管理端（超级管理员）
+
+运维用的独立后台，入口 **`/admin.html`**，与家长端/孩子端完全隔离（独立表、独立 Token、独立页面）。
+
+- **内置账号**：`administrator` / `Aa111111`（bcrypt 存哈希，迁移 `db/migrations/2026-12-02-platform-admin.sql` 里写入）。
+  **首次登录后请立刻在右上角「修改密码」改掉**；密码规则：至少 8 位且同时含字母和数字。
+- **能做什么**：
+  - 概览：家庭总数 / 正常 / 已禁用 / 家长账号 / 孩子账号 / 宠物总数 / 今日新增；
+  - 已注册家庭列表：家庭名、家庭码、主家长、成员数、宠物数、积分合计、状态、注册时间，支持按**家庭名 / 家庭码 / 主家长昵称**搜索和状态筛选、分页；
+  - 家庭详情：成员（含余额、宠物数、是否停用）、宠物（等级/经验/饱食/心情/清洁）、最近 10 条积分流水、该家庭的平台操作记录；
+  - **禁用 / 启用家庭**：禁用后该家庭**所有账号立即无法登录**（已登录的 Token 也会被 `authenticate` 拒掉），孩子登录、查孩子列表一并拒绝；数据不删，随时可恢复；
+  - **重置主家长密码**：留空则生成 10 位随机密码（保证含字母和数字），也可手动指定；明文**只在这次响应里返回一次**，平台不留存，关闭弹窗后不可再查；
+  - 操作日志：谁在什么时候禁用了哪个家庭 / 重置了谁的密码，写 `platform_log`。
+- **安全设计**：
+  - 超管账号存 `platform_admin`，不属于任何家庭；Token 带 `scope=admin`，家庭端 `authenticate` 拒收，平台端 `authenticateAdmin` 也只认带 scope 的 Token，两套身份互不通用；
+  - 平台接口每次请求回查管理员状态，停用后立即失效；Token 有效期 12h（`config.adminJwtExpiresIn`）；
+  - 登录失败 5 次锁 5 分钟（按用户名，内存计数，重启重置）；账号不存在与密码错误给**同一句提示**，不暴露账号是否存在；
+  - 重置密码用 bcrypt(cost=10) 重新哈希，旧密码立即失效；操作日志只记「谁重置了谁」，不记明文。
+- **前端**：`public/admin.html` + `js/admin.js` + `css/admin.css`，纯原生脚本，无构建步骤；页面带 `noindex,nofollow`。
 
 ## 登录与退出
 
@@ -249,7 +296,13 @@ python tools/_suit_pets.py   # 抠图断点续跑（已有 _cut.png 跳过），
   - **单孩子家庭：自动选中**，按钮直接变成「以「小明」进入」，一次点击完成。
   - **多孩子家庭：选中一次后记住**（`localStorage.hpp_last`），下次进来自动选中上次那个孩子。
   - **没设 PIN 的孩子不显示 PIN 框**；设了才出现，且必须填（`child-profiles` 返回 `has_pin`）。
-- **家庭码输入框**统一转大写、只允许字母数字、最多 6 位；输满 6 位自动查询孩子。
+- **家庭码**统一转大写、只允许字母数字：**4~12 位**，注册时可自定义，留空则自动生成 6 位（排除易混字符 0/O/1/I/L）。
+  孩子登录页输满 4 位即自动查询孩子，所以自定义码（4~12 位）同样能查。
+- **自定义家庭码**（`POST /auth/register` 的 `inviteCode`，可选）：
+  - 规则：4~12 位字母/数字，后端统一转大写入库；空格、符号、中文一律拒绝；
+  - 全局唯一，被占用返回 `code=409`「家庭码 XXX 已被占用」，前端就地提示、不创建家庭；
+  - 并发撞码由 `family.uk_invite_code` 兜底（捕获 `ER_DUP_ENTRY` 转成同样的友好提示）；
+  - 家长端注册页有「家庭码（可选）」输入框，实时转大写并过滤非法字符；`POST /families/` 也支持同样参数。
 
 `POST /auth/child-login` 的入参优先级：`childId`（推荐，精确到人）→ `avatarKey`（兼容旧调用）→ 都不传时：该家庭只有 1 个孩子直接放行，多个则返回「这个家庭有多个孩子，请选择是谁」。跨家庭的 `childId` 会被拒。
 
@@ -305,7 +358,7 @@ NODE_PATH=<node_modules 路径> node tests/e2e.items-more.test.js
 - `e2e.equip.test.js`（41 项）：未购买不能穿、幼年期（Lv<5）被服务端拒绝、穿戴扣背包且落 `body` 单槽、宠物页「套装」槽亮起、立绘换成套装图（`<species>-winter.png`，`data-suit` 标记）且不再有叠加层、穿套装时配色板禁用；换装旧款自动退包、点槽位卸下后退回背包并还原裸宠立绘、成年态（stage 3）走 `-3` 后缀资产、商城背包「穿戴」入口生效、穿套装时点配色被 toast 拦截且 `color_key` 不变。
 - `e2e.appearance.test.js`（36 项）：没有染色剂不能染色、购买后解锁并扣道具、未解锁配色仍需道具、已解锁免费切换、恢复原色保留解锁记录、后端不因穿套装而拒绝染色；宠物页 8 色板 + 套装态禁用 + 点禁用色 toast 拦截 + 脱下后恢复可点、点未解锁色弹确认并真正写入且立绘挂 `--ph` 变量、背包外观道具「去使用」入口。
 - `e2e.badges.test.js`（33 项）：徽章定义/进度/领取口径、家长自定义阶段目标、可见性与跨家庭隔离。
-- `e2e.stage-art.test.js`（13 项）：16 物种 × 3 阶段 × 2 尺寸资产齐全且三阶段文件互不相同；宠物页按 `stage` 加载 `-1` / 原图 / `-3` 且包装层 class 同步；预览页 48 格逐格按阶段取图。
+- `e2e.stage-art.test.js`（13 项）：19 物种 × 3 阶段 × 2 尺寸资产齐全且三阶段文件互不相同；宠物页按 `stage` 加载 `-1` / 原图 / `-3` 且包装层 class 同步；预览页 57 格逐格按阶段取图。
 - `e2e.item-icons.test.js`（25 项）：26 个道具图标资产齐全；`/items`、`/items/inventory` 均返回 `avatar_key` 且能对上文件；商城渲染 26 张卡片且每张带图标、按分类分组、epic 有描边；背包带图标；`avatar_key` 为空时回退 emoji 且不发图片请求。
 - `e2e.items-more.test.js`（55 项）：食品 9 种 / 用品 10 种的**每一件**都能买、能喂食或清洁玩耍、用完背包扣 1（上轮染色剂之所以成死道具，就是因为商城有 N 个分类只测了 3 个）；效果字段必须落在后端支持范围内；价格高低两端都有覆盖；装扮分类恰为 6 套套装、下架的单件配饰 code 不再出现在商城；**192 张套装立绘（16 物种 × 少年/成年 × 6 套装）资产齐全且非空**（sharp 抽验证证主体像素占比在合理区间）。
 

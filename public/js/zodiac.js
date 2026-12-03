@@ -1,7 +1,7 @@
 /* 宠物形象系统（呆萌 Q 版 · 初/中/高三阶段）
  * 纯 SVG 参数化绘制：可缩放、可按部位做动画。
  * 用法：Zodiac.svg(species, stage) → SVG 字符串；Zodiac.thumb(species) → 小图。
- * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle,capybara
+ * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle,capybara,ragdoll,squirrel
  */
 (function () {
   'use strict';
@@ -33,6 +33,10 @@
     moonfox: { main: '#f8f6fc', dark: '#e0d8ef', light: '#ffffff', belly: '#ffffff', blush: '#ffb3c7', nose: '#6d5a86', inner: '#d9c6f2', accent: '#9a7bd0' },
     turtle:  { main: '#a9e5a0', dark: '#7ac57a', light: '#e9ffe4', belly: '#fff6cf', blush: '#ffb3c7', nose: '#5b8f55', shell: '#3f8f5a', shellLight: '#6cba7d', shellDark: '#2c6b41' },
     capybara: { main: '#b99a76', dark: '#8f7355', light: '#dfc9ab', belly: '#f0e2cc', blush: '#f0a9a2', nose: '#5f4a35' },
+    // 布偶猫：奶白底 + 深咖重点色（面罩/耳朵/尾巴），p.dark 保持浅暖色免得白毛被染脏
+    ragdoll: { main: '#f6efe5', dark: '#e0d3c4', light: '#fffdf9', belly: '#fffbf6', blush: '#f7b2be', nose: '#5a3d2f', point: '#6a4a3a', inner: '#f2b0bd' },
+    // 松鼠：橙棕短毛 + 奶白肚皮，尾巴比身体略深一档
+    squirrel: { main: '#e39d5c', dark: '#cf8442', light: '#f8c98e', belly: '#fff4e2', blush: '#f7a8a0', nose: '#5b3b28', inner: '#f2b6a6', tail: '#c9762c' },
   };
   const NAMES = {
     rat: '子鼠', ox: '丑牛', tiger: '寅虎', rabbit: '卯兔', dragon: '辰龙', snake: '巳蛇',
@@ -42,6 +46,8 @@
     moonfox: '月影灵狐',
     turtle: '乌龟悠然',
     capybara: '卡皮巴拉',
+    ragdoll: '布偶糯糯',
+    squirrel: '松鼠蓬蓬',
   };
 
   // ---------- 绘图小工具 ----------
@@ -334,6 +340,49 @@
         + ell(100 + H.r * 0.17, my - H.r * 0.06, H.r * 0.052, H.r * 0.036, p.nose)
         + `<path d="M ${f(100 - H.r * 0.20)} ${f(my + H.r * 0.12)} q ${f(H.r * 0.20)} ${f(H.r * 0.14)} ${f(H.r * 0.40)} 0" fill="none" stroke="${p.nose}" stroke-width="${f(H.r * 0.04)}" stroke-linecap="round" opacity="0.65"/>`;
       return { tail: '', back, front };
+    },
+    squirrel(H, B, p) {
+      const HYv = HY(H);
+      // 大尾巴：两团椭圆叠出蓬松感（画在身体后，向右上翘，比身体高一截）
+      const tcx = 100 + B.rx * 1.20, tcy = B.cy - B.ry * 0.52;
+      const tail = ell(tcx, tcy, B.rx * 0.66, B.ry * 1.16, p.tail, `transform="rotate(16 ${f(tcx)} ${f(tcy)})"`)
+        + ell(tcx - B.rx * 0.14, tcy - B.ry * 0.04, B.rx * 0.42, B.ry * 0.84, p.main, `transform="rotate(16 ${f(tcx)} ${f(tcy)})" opacity="0.7"`)
+        + path(`M ${f(tcx - B.rx * 0.30)} ${f(tcy - B.ry * 0.72)} q ${f(B.rx * 0.34)} ${f(-B.ry * 0.30)} ${f(B.rx * 0.62)} ${f(-B.ry * 0.04)}`,
+          'none', `stroke="${p.light}" stroke-width="5" stroke-linecap="round" opacity="0.5"`);
+      // 尖耳 + 耳尖那撮毛
+      const ear = (cx) => {
+        const s = cx < 100 ? -1 : 1;
+        return path(`M ${f(100 + s * H.r * 0.50)} ${f(HYv - H.r * 0.40)} L ${f(100 + s * H.r * 0.74)} ${f(HYv - H.r * 1.08)} L ${f(100 + s * H.r * 1.06)} ${f(HYv - H.r * 0.28)} Z`, p.main)
+          + path(`M ${f(100 + s * H.r * 0.66)} ${f(HYv - H.r * 0.50)} L ${f(100 + s * H.r * 0.75)} ${f(HYv - H.r * 0.92)} L ${f(100 + s * H.r * 0.97)} ${f(HYv - H.r * 0.36)} Z`, p.inner)
+          + path(`M ${f(100 + s * H.r * 0.74)} ${f(HYv - H.r * 1.06)} l ${f(s * H.r * 0.09)} ${f(-H.r * 0.17)}`,
+            'none', `stroke="${p.tail}" stroke-width="4" stroke-linecap="round"`);
+      };
+      const back = ear(100 - H.r * 0.56) + ear(100 + H.r * 0.56);
+      // 两颗小门牙（松鼠的招牌）
+      const ty = HYv + H.r * 0.55;
+      const front = `<rect x="${f(100 - H.r * 0.075)}" y="${f(ty)}" width="${f(H.r * 0.068)}" height="${f(H.r * 0.10)}" rx="2.5" fill="#ffffff"/>`
+        + `<rect x="${f(100 + H.r * 0.007)}" y="${f(ty)}" width="${f(H.r * 0.068)}" height="${f(H.r * 0.10)}" rx="2.5" fill="#ffffff"/>`;
+      return { tail, back, front };
+    },
+    ragdoll(H, B, p) {
+      const HYv = HY(H);
+      // 蓬松尾巴：深咖粗描边 + 浅色蓬松尾尖
+      const tail = path(`M ${f(100 + B.rx * 0.78)} ${f(B.cy + B.ry * 0.16)} q 30 -8 22 -44`,
+        'none', `stroke="${p.point}" stroke-width="13" stroke-linecap="round"`)
+        + circ(100 + B.rx * 0.78 + 18, B.cy - 28, 8, p.light, 'opacity="0.55"');
+      // 三角立耳：深咖外耳 + 浅粉内耳（画在头后，向外上方翘，露得多才像猫）
+      const ear = (cx) => {
+        const s = cx < 100 ? -1 : 1;
+        return path(`M ${f(100 + s * H.r * 0.50)} ${f(HYv - H.r * 0.40)} L ${f(100 + s * H.r * 0.74)} ${f(HYv - H.r * 1.14)} L ${f(100 + s * H.r * 1.12)} ${f(HYv - H.r * 0.26)} Z`, p.point)
+          + path(`M ${f(100 + s * H.r * 0.62)} ${f(HYv - H.r * 0.46)} L ${f(100 + s * H.r * 0.75)} ${f(HYv - H.r * 0.96)} L ${f(100 + s * H.r * 1.00)} ${f(HYv - H.r * 0.34)} Z`, p.inner);
+      };
+      const back = ear(100 - H.r * 0.60) + ear(100 + H.r * 0.60);
+      // 重点色面罩：细一圈环状描边（中间镂空，不压眼睛）+ 额头那道深色鼻梁
+      const mask = (cx) => ell(cx, HYv + H.r * 0.04, H.r * 0.40, H.r * 0.46, 'none',
+        `stroke="${p.point}" stroke-width="${f(H.r * 0.14)}" transform="rotate(${cx < 100 ? -10 : 10} ${f(cx)} ${f(HYv + H.r * 0.04)})"`);
+      const front = mask(100 - H.r * 0.38) + mask(100 + H.r * 0.38)
+        + `<path d="M 100 ${f(HYv - H.r * 0.66)} q ${f(-H.r * 0.10)} ${f(H.r * 0.22)} 0 ${f(H.r * 0.40)}" fill="none" stroke="${p.point}" stroke-width="${f(H.r * 0.09)}" stroke-linecap="round"/>`;
+      return { tail, back, front };
     },
   };
 

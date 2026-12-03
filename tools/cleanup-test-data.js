@@ -27,7 +27,7 @@ const CFG = {
 };
 
 // 依赖 user_id / user_pet_id / family_id 的子表
-const BY_FAMILY = ['point_transaction', 'point_apply', 'point_rule', 'redemption', 'reward', 'audit_log', 'user_pet', 'user_badge', 'family_badge_setting', 'family_item_setting', 'family_pet_setting', 'quiz_attempt', 'quiz_wrong'];
+const BY_FAMILY = ['point_transaction', 'point_apply', 'point_rule', 'redemption', 'reward', 'audit_log', 'user_pet', 'user_badge', 'family_badge_setting', 'family_item_setting', 'family_pet_setting', 'quiz_attempt', 'quiz_wrong', 'quiz_draft'];
 const BY_USER = ['account', 'inventory'];
 const BY_PET = ['pet_equipment', 'pet_color_unlock', 'pet_action_log'];
 

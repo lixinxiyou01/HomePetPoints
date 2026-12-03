@@ -152,7 +152,8 @@ async function renderPage(token, user, family, hash) {
     if (ex) {
       ex.click();
       await sleep(400);
-      const okBtn = doc.querySelectorAll('#modal-actions .btn')[1];
+      // 退出弹窗改成三选一（换一批题 / 继续答 / 保存退出），这里要的是「保存退出」
+      const okBtn = [...doc.querySelectorAll('#modal-actions .btn')].find((b) => /保存退出/.test(b.textContent));
       if (okBtn) okBtn.click();
       await sleep(800);
     }

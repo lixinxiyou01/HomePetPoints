@@ -4,37 +4,57 @@ const router = express.Router();
 const pool = require('../db');
 const { signToken, authenticate, requireOwner } = require('../middleware/auth');
 const { ok, fail, Err } = require('../utils/response');
-const { genInviteCode } = require('../utils/id');
+const { genInviteCode, normalizeInviteCode } = require('../utils/id');
 const { withTransaction } = require('../services/account');
 const { audit } = require('../utils/audit');
 const asyncHandler = require('../utils/handler');
 
 async function uniqueInviteCode() {
-  let invite, tries = 0;
-  while (tries++ < 20) {
-    invite = genInviteCode();
+  for (let i = 0; i < 20; i++) {
+    const invite = genInviteCode();
     const [d] = await pool.execute('SELECT id FROM family WHERE invite_code = ?', [invite]);
-    if (!d.length) break;
+    if (!d.length) return invite;
   }
-  return invite;
+  throw new Error('生成家庭码失败，请稍后重试');
 }
 
 // 创建家庭（已登录 owner 可用；V1.0 单家庭优化，会切换到新家庭）
+// inviteCode 可选：自定义家庭码，留空自动生成
 router.post('/', authenticate, requireOwner, asyncHandler(async (req, res) => {
   const { name } = req.body || {};
   if (!name) return fail(res, Err.BAD, '家庭名称必填');
   const userId = req.user.userId;
-  const invite = await uniqueInviteCode();
-  const result = await withTransaction(async (conn) => {
-    const [f] = await conn.execute(
-      'INSERT INTO family (name, invite_code, owner_user_id) VALUES (?, ?, 0)',
-      [name, invite]
-    );
-    const familyId = f.insertId;
-    await conn.execute('UPDATE user SET family_id = ? WHERE id = ?', [familyId, userId]);
-    await conn.execute('UPDATE family SET owner_user_id = ? WHERE id = ?', [userId, familyId]);
-    return { familyId };
-  });
+
+  const rawCode = req.body && req.body.inviteCode;
+  const wantCustom = rawCode !== undefined && rawCode !== null && String(rawCode).trim() !== '';
+  let invite;
+  if (wantCustom) {
+    const r = normalizeInviteCode(rawCode);
+    if (r.error) return fail(res, Err.BAD, r.error);
+    invite = r.code;
+    const [dup] = await pool.execute('SELECT id FROM family WHERE invite_code = ?', [invite]);
+    if (dup.length) return fail(res, Err.CONFLICT, `家庭码 ${invite} 已被占用，换一个吧`);
+  } else {
+    invite = await uniqueInviteCode();
+  }
+
+  let result;
+  try {
+    result = await withTransaction(async (conn) => {
+      const [f] = await conn.execute(
+        'INSERT INTO family (name, invite_code, owner_user_id) VALUES (?, ?, 0)',
+        [name, invite]
+      );
+      const familyId = f.insertId;
+      await conn.execute('UPDATE user SET family_id = ? WHERE id = ?', [familyId, userId]);
+      await conn.execute('UPDATE family SET owner_user_id = ? WHERE id = ?', [userId, familyId]);
+      return { familyId };
+    });
+  } catch (e) {
+    if (e && (e.code === 'ER_DUP_ENTRY' || e.errno === 1062))
+      return fail(res, Err.CONFLICT, `家庭码 ${invite} 已被占用，换一个吧`);
+    throw e;
+  }
   await audit({ familyId: result.familyId, operatorId: userId, action: 'family.create', targetType: 'family', targetId: result.familyId });
   const token = signToken({ uid: userId, fid: result.familyId, role: 'owner' });
   return ok(res, { token, family: { id: result.familyId, name, inviteCode: invite } });

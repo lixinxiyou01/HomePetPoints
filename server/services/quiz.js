@@ -1,4 +1,4 @@
-// 每日答题服务：口算出题（按年级）、诗词接句 / 成语填字抽题、票据密封、判分
+// 每日答题服务：口算出题（按年级）、诗词接句 / 成语填字 / 识字组词抽题、票据密封、判分
 // 设计要点：
 //  - 答案绝不下发客户端：题目 + 正确答案一起 AES-256-GCM 封进票据，客户端只拿到密文
 //  - 判分、记录、发分全在服务端；发分走 point_transaction 幂等键，一天一类只入账一次
@@ -8,7 +8,7 @@ const pool = require('../db');
 const config = require('../config');
 
 const TYPES = config.quiz;
-const TYPE_KEYS = ['math', 'poem', 'idiom', 'word'];
+const TYPE_KEYS = ['math', 'poem', 'idiom', 'word', 'wordcraft'];
 const FILL = '____';
 const tokenMinutes = () => Number(TYPES.tokenMinutes) || 120;
 
@@ -22,7 +22,10 @@ function seal(obj) {
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
 }
 
-function unseal(token) {
+// opts.ignoreExp：忽略过期校验。只给「服务端自己存下来的草稿票据」用
+// （续答时原题重签，题目和答案不变，只是换一张新的有效期）。
+function unseal(token, opts) {
+  const ignoreExp = !!(opts && opts.ignoreExp);
   try {
     const buf = Buffer.from(String(token || ''), 'base64url');
     if (buf.length < 29) return null;
@@ -33,7 +36,7 @@ function unseal(token) {
     decipher.setAuthTag(tag);
     const out = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
     const obj = JSON.parse(out);
-    if (!obj || !obj.exp || obj.exp < Date.now()) return null;
+    if (!obj || !obj.exp || (!ignoreExp && obj.exp < Date.now())) return null;
     return obj;
   } catch (e) {
     return null;
@@ -395,6 +398,33 @@ function maskWord(word) {
   return chars.map((c, i) => (hidden.has(i) ? '_' : c)).join('');
 }
 
+// ---------------- 识字组词 ----------------
+// 题库 quiz_wordcraft：一个常用词 + 挖掉的字 + 3 个同音/形近干扰字。
+// 取词顺序同单词题：本年级 → 不高于本年级 → 全库，保证低年级也能凑满一张卷子。
+async function wordcraftRows(grade, want) {
+  const g = normalizeGrade(grade);
+  let best = [];
+  for (const cond of ['grade = ?', 'grade <= ?', '1=1']) {
+    const params = cond === '1=1' ? [] : [g];
+    const [rows] = await pool.execute(
+      `SELECT id, word, answer, distractors, meaning FROM quiz_wordcraft
+        WHERE enabled = 1 AND ${cond}
+        ORDER BY RAND() LIMIT 300`,
+      params
+    );
+    if (rows.length > best.length) best = rows;
+    if (rows.length >= want) return rows;
+  }
+  return best;
+}
+
+// 释义里如果直接写着答案字，遮成 ○（和题面的空格对应），避免送分
+function craftNote(meaning, answer) {
+  const m = String(meaning || '').trim();
+  if (!m) return '';
+  return answer && m.includes(answer) ? m.split(answer).join('○') : m;
+}
+
 
 // 干扰项：诗词按答案字数接近挑，成语挑单字，保证「长度不一致会被秒猜」不会发生
 async function distractors(type, answer, count) {
@@ -514,7 +544,7 @@ async function buildQuiz(type, grade, reuse) {
       used.add(pk);
       items.push({ prompt, answer: String(r.word), kind: 'input', refId: r.id });
     }
-  } else {
+  } else if (type === 'idiom') {
     const rows = await pickIdiom(want * 3);
     for (const r of shuffle(rows)) {
       if (items.length >= want) break;
@@ -529,6 +559,34 @@ async function buildQuiz(type, grade, reuse) {
         options: shuffle([r.answer, ...ds]),
         hint: '',
         note: idiomNote(r.explain, r.answer),
+        refId: r.id,
+      });
+    }
+  } else if (type === 'wordcraft') {
+    const rows = await wordcraftRows(g, want * 3);
+    for (const r of shuffle(rows)) {
+      if (items.length >= want) break;
+      const word = String(r.word || '').trim();
+      const ans = String(r.answer || '').trim();
+      const pos = word.indexOf(ans);
+      if (!word || !ans || pos < 0) continue;
+      const uniq = [];
+      for (const d of parseOptions(r.distractors)) {
+        const ch = String(d).trim();
+        if (ch && ch !== ans && [...ch].length === 1 && !uniq.includes(ch)) uniq.push(ch);
+      }
+      if (uniq.length < 3) continue;             // 干扰项不足，宁可跳过也不出残题
+      const prompt = word.slice(0, pos) + '（ ）' + word.slice(pos + ans.length);
+      const k = normKey(prompt);
+      if (used.has(k)) continue;
+      used.add(k);
+      items.push({
+        prompt,
+        answer: ans,
+        kind: 'choice',
+        options: shuffle([ans, ...uniq.slice(0, 3)]),
+        hint: '',
+        note: craftNote(r.meaning, ans),
         refId: r.id,
       });
     }

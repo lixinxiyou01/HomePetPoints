@@ -21,13 +21,14 @@ USE homepet_points;
 CREATE TABLE family (
   id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name               VARCHAR(30)     NOT NULL,
-  invite_code        CHAR(6)         NOT NULL,
+  invite_code        VARCHAR(12)     NOT NULL,   -- 家庭码：4~12 位字母/数字，可自定义，统一大写
   owner_user_id      BIGINT UNSIGNED NOT NULL,
   timezone           VARCHAR(40)     NOT NULL DEFAULT 'Asia/Shanghai',
   allow_child_redeem TINYINT         NOT NULL DEFAULT 1,
   auto_approve_cost  INT             NOT NULL DEFAULT 0,
   pet_decay_enabled  TINYINT         NOT NULL DEFAULT 1,
   vacation_mode      TINYINT         NOT NULL DEFAULT 0, -- 1=法定节假日不衰减（原「假期模式」）
+  status             TINYINT         NOT NULL DEFAULT 1, -- 1=正常 0=平台禁用（禁用后全员无法登录）
   created_at         DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at         DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -485,7 +486,7 @@ CREATE TABLE quiz_attempt (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   family_id   BIGINT UNSIGNED NOT NULL,
   user_id     BIGINT UNSIGNED NOT NULL,
-  type        ENUM('math','poem','idiom','word') NOT NULL,
+  type        ENUM('math','poem','idiom','word','wordcraft') NOT NULL,
   biz_date    DATE            NOT NULL,              -- 北京时间自然日
   token_id    VARCHAR(32)     NULL,                  -- 本次题目票据 id（防重复提交/同题重交）
   grade       TINYINT         NULL,
@@ -510,7 +511,7 @@ CREATE TABLE quiz_wrong (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   family_id       BIGINT UNSIGNED NOT NULL,
   user_id         BIGINT UNSIGNED NOT NULL,
-  type            ENUM('math','poem','idiom','word') NOT NULL,
+  type            ENUM('math','poem','idiom','word','wordcraft') NOT NULL,
   qkey            CHAR(40)      NOT NULL,            -- sha1(type|归一化题干)，同题只存一条
   prompt          VARCHAR(255)  NOT NULL,            -- 题干（原样重出）
   answer          VARCHAR(64)   NOT NULL,            -- 正确答案
@@ -546,4 +547,82 @@ CREATE TABLE quiz_word (
   PRIMARY KEY (id),
   UNIQUE KEY uk_word_grade (word, grade),
   KEY idx_grade (enabled, grade)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 28. quiz_wordcraft 识字组词题库（按年级 1~6 分组）
+--     一个常用词 + 挖掉的字 + 3 个同音/形近干扰字；题面形如「花（ ）」，四选一。
+--     干扰字由人工校对，保证只有正确答案能组成该词语。
+--     数据见 db/migrations/2026-11-28-quiz-wordcraft.sql
+-- -------------------------------------------------------------
+CREATE TABLE quiz_wordcraft (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  word        VARCHAR(16)     NOT NULL,              -- 完整词语
+  answer      CHAR(1)         NOT NULL,              -- 挖掉的字（正确答案）
+  distractors JSON            NOT NULL,              -- 3 个干扰字，如 ["圆","原","员"]
+  meaning     VARCHAR(64)     NOT NULL DEFAULT '',   -- 词语释义（答题时作提示）
+  grade       TINYINT         NOT NULL DEFAULT 1,    -- 适用年级 1~6
+  enabled     TINYINT         NOT NULL DEFAULT 1,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_word_grade (word, grade),
+  KEY idx_grade (enabled, grade)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 29. quiz_draft 答题进度草稿
+--     每答一题写一次，孩子中途退出下次进来接着答同一张卷子；
+--     同一孩子+题型+自然日一条，交卷成功 / 换一批题时删除。
+--     token 是本次题面的密封票据：过期也能解出原题，重签有效期即可，题目不变。
+-- -------------------------------------------------------------
+CREATE TABLE quiz_draft (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id    BIGINT UNSIGNED NOT NULL,
+  user_id      BIGINT UNSIGNED NOT NULL,
+  type         ENUM('math','poem','idiom','word','wordcraft') NOT NULL,
+  biz_date     DATE            NOT NULL,              -- 北京时间自然日
+  token        MEDIUMTEXT      NOT NULL,              -- 本次题面票据（过期后原样重签）
+  answers_json JSON            NULL,                  -- 已填答案，按题号下标
+  cur          TINYINT         NOT NULL DEFAULT 0,    -- 当前题号（0 基）
+  answered     TINYINT         NOT NULL DEFAULT 0,    -- 已答题数
+  total        TINYINT         NOT NULL DEFAULT 0,    -- 本次题目总数
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_type_day (user_id, type, biz_date),
+  KEY idx_date (biz_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 30. platform_admin 平台超级管理员（不属于任何家庭）
+--     内置 administrator，密码 bcrypt 存哈希；与家长的 user 表完全隔离，
+--     超管 Token 带 scope=admin，普通接口的 authenticate 会拒绝。
+-- -------------------------------------------------------------
+CREATE TABLE platform_admin (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username      VARCHAR(32)     NOT NULL,
+  password_hash VARCHAR(100)    NOT NULL,
+  status        TINYINT         NOT NULL DEFAULT 1,       -- 1 正常 0 停用
+  last_login_at DATETIME        NULL,
+  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 31. platform_log 超管操作流水（与家庭内部 audit_log 分开）
+-- -------------------------------------------------------------
+CREATE TABLE platform_log (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  admin_id         BIGINT UNSIGNED NOT NULL,
+  admin_name       VARCHAR(32)     NOT NULL,
+  action           VARCHAR(40)     NOT NULL,
+  target_family_id BIGINT UNSIGNED NULL,
+  target_user_id   BIGINT UNSIGNED NULL,
+  detail_json      JSON            NULL,
+  ip               VARCHAR(45)     NULL,
+  created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_family (target_family_id, created_at),
+  KEY idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

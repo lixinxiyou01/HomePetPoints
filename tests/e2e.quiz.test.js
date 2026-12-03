@@ -26,7 +26,7 @@ async function api(method, p, body, token) {
   return r.json();
 }
 
-async function renderPage(token, user, family, hash) {
+async function renderPage(token, user, family, hash, seed) {
   const errs = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Not implemented: navigation/.test(e.message)) errs.push(e.message); });
@@ -35,6 +35,8 @@ async function renderPage(token, user, family, hash) {
   const w = dom.window;
   w.fetch = (u, o) => fetch(u.startsWith('http') ? u : BASE + u, o);
   w.localStorage.setItem('hpp_store', JSON.stringify({ token, user, family }));
+  // 额外种一些 localStorage（如答题提醒的冷却时间戳）
+  Object.keys(seed || {}).forEach((k) => w.localStorage.setItem(k, String(seed[k])));
   w.eval(ZODIAC);
   w.eval(APP);
   await sleep(1400);
@@ -72,11 +74,12 @@ function solve(p) {
   const st = await api('GET', '/quiz/status', null, ct);
   check('status 正常', st.code === 0, st);
   check('年级取建档的 3', st.data.grade === 3, st.data && st.data.grade);
-  check('四类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word', st.data && st.data.types);
+  check('五类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft', st.data && st.data.types);
   check('每项 5 分', (st.data.types || []).every((t) => t.score === 5), st.data && st.data.types);
   check('口算 10 题达标 9', st.data.types[0].total === 10 && st.data.types[0].pass === 9, st.data.types[0]);
   check('古诗接句 10 题达标 9', st.data.types[1].total === 10 && st.data.types[1].pass === 9 && st.data.types[1].name === '古诗接句', st.data.types[1]);
   check('英语单词 10 题达标 9', st.data.types[3].total === 10 && st.data.types[3].pass === 9 && st.data.types[3].name === '英语单词', st.data.types[3]);
+  check('识字组词 10 题达标 9', st.data.types[4].total === 10 && st.data.types[4].pass === 9 && st.data.types[4].name === '识字组词', st.data.types[4]);
 
   // 3. 出题
   const s1 = await api('POST', '/quiz/start', { type: 'math' }, ct);
@@ -123,6 +126,20 @@ function solve(p) {
   check('英语单词不重复', new Set(s1w.data.questions.map((q) => q.prompt)).size === 10, s1w.data.questions.map((q) => q.prompt));
   check('英语单词答案不下发', s1w.data.questions.every((q) => q.answer === undefined), s1w.data.questions[0]);
   check('英语单词无「不会」讲解', (await api('POST', '/quiz/help', { token: s1w.data.token, idx: 0 }, ct)).code !== 0);
+
+  // 3.3 识字组词：10 题、四选一、题干挖空、释义遮答案、可讲解
+  const s1x = await api('POST', '/quiz/start', { type: 'wordcraft' }, ct);
+  check('识字组词 10 题', s1x.code === 0 && s1x.data.questions.length === 10, s1x.code);
+  check('识字组词为四选一', s1x.data.questions.every((q) => q.kind === 'choice' && q.options.length === 4), s1x.data.questions[0]);
+  check('识字组词题干挖空', s1x.data.questions.every((q) => q.prompt.includes('（ ）')), s1x.data.questions.map((q) => q.prompt));
+  check('识字组词选项都是单字', s1x.data.questions.every((q) => q.options.every((o) => [...o].length === 1)), s1x.data.questions[0]);
+  check('识字组词选项不重复', s1x.data.questions.every((q) => new Set(q.options).size === 4), s1x.data.questions[0]);
+  check('识字组词不重复', new Set(s1x.data.questions.map((q) => q.prompt)).size === 10, s1x.data.questions.map((q) => q.prompt));
+  check('识字组词答案不下发', s1x.data.questions.every((q) => q.answer === undefined), s1x.data.questions[0]);
+  const s1xHelp = await api('POST', '/quiz/help', { token: s1x.data.token, idx: 0 }, ct);
+  check('识字组词有讲解', s1xHelp.code === 0 && String(s1xHelp.data.explain || '').length > 3, s1xHelp);
+  check('识字组词讲解还原词语', s1xHelp.code === 0 && String(s1xHelp.data.explain || '').includes(String(s1xHelp.data.answer || 'x')), s1xHelp.data);
+  check('识字组词释义已遮答案字', !String(s1x.data.questions[0].note || '').includes(String(s1xHelp.data.answer || 'x')), [s1x.data.questions[0].note, s1xHelp.data.answer]);
 
   // 4. 家长不能答题
   const pStart = await api('POST', '/quiz/start', { type: 'math' }, parentToken);
@@ -205,7 +222,7 @@ function solve(p) {
   const det = await api('GET', '/quiz/detail?childId=' + child.id, null, parentToken);
   check('明细有记录（口算 2 次 + 成语 1 次）', det.code === 0 && det.data.list.length === 3, det.data && det.data.list.length);
   check('明细含题干', !!(det.data.list[0].details[0] || {}).prompt, det.data.list[0].details[0]);
-  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word', det.data.types);
+  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft', det.data.types);
   const dMath = (det.data.types || []).find((t) => t.type === 'math') || {};
   check('口算汇总练习 2 次、最佳 10/10', dMath.tries === 2 && dMath.best === 10 && dMath.total === 10, dMath);
   check('总次数与明细一致', det.data.attemptsTotal === 3 && det.data.truncated === false, [det.data.attemptsTotal, det.data.truncated]);
@@ -217,7 +234,7 @@ function solve(p) {
   const tabs = [...doc.querySelectorAll('.tabbar .tb-l')].map((x) => x.textContent);
   check('底部导航 5 项且含答题', tabs.length === 5 && tabs.includes('答题'), tabs);
   const qcards = doc.querySelectorAll('.qz-card');
-  check('四张任务卡', qcards.length === 4, qcards.length);
+  check('五张任务卡', qcards.length === 5, qcards.length);
   check('口算卡显示已得分', [...qcards].some((c) => /已得 5 分/.test(c.textContent)), [...qcards].map((c) => c.textContent));
   const go = doc.querySelector('.qz-go[data-qz="poem"]');
   check('有开始按钮', !!go);
@@ -246,8 +263,9 @@ function solve(p) {
     // 13.1 逐题反馈：答对动画自动过题 / 答错弹窗「记住了」
     doc.querySelector('#qz_exit').click();
     await sleep(300);
-    const yesBtn = doc.querySelectorAll('#modal-actions .btn')[1];
-    if (yesBtn) yesBtn.click();
+    const exitBtn = [...doc.querySelectorAll('#modal-actions .btn')].find((b) => /保存退出/.test(b.textContent));
+    check('退出弹窗说明进度已保存', /进度已经保存/.test(doc.getElementById('modal-body').textContent || ''), doc.getElementById('modal-body').textContent);
+    if (exitBtn) exitBtn.click();
     await sleep(700);
     const goMath = doc.querySelector('.qz-go[data-qz="math"]');
     check('退出后回到任务列表', !!goMath);
@@ -310,7 +328,7 @@ function solve(p) {
     check('明细弹窗打开', !doc.getElementById('modal').classList.contains('hidden'));
     check('弹窗显示口算记录', /口算/.test(mb.textContent || ''), (mb.textContent || '').slice(0, 80));
     const qdTabs = [...mb.querySelectorAll('[data-qd-tab]')];
-    check('明细按四种题型分类', qdTabs.length === 4 && qdTabs.map((b) => b.dataset.qdTab).join(',') === 'math,poem,idiom,word', qdTabs.map((b) => b.dataset.qdTab));
+    check('明细按五种题型分类', qdTabs.length === 5 && qdTabs.map((b) => b.dataset.qdTab).join(',') === 'math,poem,idiom,word,wordcraft', qdTabs.map((b) => b.dataset.qdTab));
     check('默认选中已练习的题型', (mb.querySelector('[data-qd-tab].on') || {}).dataset && mb.querySelector('[data-qd-tab].on').dataset.qdTab === 'math');
     check('显示该题型练习次数汇总', /练习\s*2\s*次/.test(mb.querySelector('.qd-sum') ? mb.querySelector('.qd-sum').textContent : ''), mb.querySelector('.qd-sum') && mb.querySelector('.qd-sum').textContent);
     check('最近一次默认展开并逐题展示', mb.querySelectorAll('.qd-q').length === 10, mb.querySelectorAll('.qd-q').length);
@@ -337,9 +355,9 @@ function solve(p) {
   const qn = doc.querySelector('.qn-overlay');
   check('未做完时自动弹出今日任务提醒', !!qn, 'no .qn-overlay');
   const qnRows = qn ? qn.querySelectorAll('.qn-row') : [];
-  check('提醒列出四项任务', qnRows.length === 4, qnRows.length);
+  check('提醒列出五项任务', qnRows.length === 5, qnRows.length);
   check('已完成的项标记 ok', qn ? qn.querySelectorAll('.qn-row.ok').length === 1 : false, qn && qn.querySelectorAll('.qn-row.ok').length);
-  check('提醒文案含剩余数量', qn ? /还差\s*3\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
+  check('提醒文案含剩余数量', qn ? /还差\s*4\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
   const goBtn = doc.querySelector('.qn-go');
   check('提醒有「去答题」按钮', !!goBtn);
   check('提醒带宠物立绘或降级爪印', !!(qn && qn.querySelector('.qn-pet')));
@@ -356,6 +374,107 @@ function solve(p) {
   await sleep(1400);
   check('同一次打开不重复弹提醒', !doc.querySelector('.qn-overlay'));
   check('提醒弹窗无脚本错误', errs.length === 0, errs);
+  w.close();
+
+  // 16. 答题进度保存：答到一半退出，回列表显示「继续 x/10」，重开 App 也接得上
+  ({ w, doc, errs } = await renderPage(ct, login.user, login.family, '#/c/quiz'));
+  const wordGo = doc.querySelector('.qz-go[data-qz="word"]');
+  check('英语单词卡在列表上', !!wordGo);
+  if (wordGo) {
+    wordGo.click();
+    await sleep(1300);
+    const w1 = doc.getElementById('qz_in');
+    check('进入英语单词卷', !!w1);
+    if (w1) {
+      w1.value = 'zzzznotaword';
+      w1.dispatchEvent(new w.Event('input', { bubbles: true }));
+      doc.getElementById('qz_next').click();
+      await sleep(800);
+      check('单词答错弹窗打开', !doc.getElementById('modal').classList.contains('hidden'));
+      const hold2 = doc.querySelector('#modal-actions .btn');
+      if (hold2) hold2.click();
+      await sleep(800);
+      check('单词进到第 2 题', (doc.querySelector('.qz-count') || {}).textContent === '2/10', (doc.querySelector('.qz-count') || {}).textContent);
+      // 中途退出（进度已在每答一题时保存）
+      doc.querySelector('#qz_exit').click();
+      await sleep(300);
+      const saveExit = [...doc.querySelectorAll('#modal-actions .btn')].find((b) => /保存退出/.test(b.textContent));
+      check('退出弹窗有「保存退出」', !!saveExit);
+      if (saveExit) saveExit.click();
+      await sleep(800);
+      const wcard = [...doc.querySelectorAll('.qz-card')].find((c) => /英语单词/.test(c.textContent));
+      check('列表提示上次答到 1/10', !!wcard && /上次答到 1\/10/.test(wcard.textContent), wcard && wcard.textContent.slice(0, 120));
+      check('按钮变成「继续 1/10」', !!wcard && /继续 1\/10/.test(wcard.textContent), wcard && wcard.textContent.slice(-40));
+    }
+  }
+  check('孩子端答题页无脚本错误', errs.length === 0, errs);
+  w.close();
+
+  // 16.1 换一个新的 JS 环境（等同重开 App）：进度还在服务端，点进去接着答
+  ({ w, doc, errs } = await renderPage(ct, login.user, login.family, '#/c/quiz'));
+  const wGo2 = doc.querySelector('.qz-go[data-qz="word"]');
+  check('重开后仍显示继续 1/10', !!wGo2 && /继续 1\/10/.test(wGo2.textContent), wGo2 && wGo2.textContent);
+  if (wGo2) {
+    wGo2.click();
+    await sleep(1300);
+    check('重开点进去直接到第 2 题', (doc.querySelector('.qz-count') || {}).textContent === '2/10', (doc.querySelector('.qz-count') || {}).textContent);
+    doc.getElementById('qz_prev').click();
+    await sleep(400);
+    check('第 1 题仍是已答状态', /答错了/.test((doc.querySelector('.qz-verdict') || {}).textContent || ''), (doc.querySelector('.qz-verdict') || {}).textContent);
+    check('已答的题锁定不能再改', !!doc.getElementById('qz_in') && doc.getElementById('qz_in').readOnly, doc.getElementById('qz_in') && doc.getElementById('qz_in').readOnly);
+    // 换一批题：丢掉旧进度，从第 1 题重新出
+    doc.querySelector('#qz_exit').click();
+    await sleep(300);
+    const swap = [...doc.querySelectorAll('#modal-actions .btn')].find((b) => /换一批题/.test(b.textContent));
+    check('退出弹窗有「换一批题」', !!swap);
+    if (swap) swap.click();
+    await sleep(1300);
+    check('换一批后从第 1 题重开', (doc.querySelector('.qz-count') || {}).textContent === '1/10', (doc.querySelector('.qz-count') || {}).textContent);
+    check('换一批后没有已答标记', !doc.querySelector('.qz-verdict'));
+  }
+  check('续答流程无脚本错误', errs.length === 0, errs);
+  w.close();
+
+  // 16.2 交卷后草稿清掉（否则「再练」会退回刚交过的同一张卷子）
+  const subStart = await api('POST', '/quiz/start', { type: 'idiom', fresh: true }, ct);
+  const subAns = new Array(subStart.data.questions.length).fill('');
+  subAns[0] = 'X';
+  await api('POST', '/quiz/progress', { token: subStart.data.token, answers: subAns, cur: 0 }, ct);
+  const stPre = await api('GET', '/quiz/status', null, ct);
+  check('存了进度就出现在 drafts 里', !!stPre.data.drafts && !!stPre.data.drafts.idiom, stPre.data.drafts);
+  await api('POST', '/quiz/submit', { token: subStart.data.token, answers: subAns }, ct);
+  const stPost = await api('GET', '/quiz/status', null, ct);
+  check('交卷后草稿被清掉', !stPost.data.drafts || !stPost.data.drafts.idiom, stPost.data.drafts);
+
+  // 16.3 票据过了有效期也能续答：/progress 收下并重新签一张
+  const quizSvc = require('../server/services/quiz');
+  const sTmp = await api('POST', '/quiz/start', { type: 'word', fresh: true }, ct);
+  const packRaw = quizSvc.unseal(sTmp.data.token);
+  const staleTok = packRaw ? quizSvc.seal(Object.assign({}, packRaw, { exp: Date.now() - 60000 })) : '';
+  check('能造出过期票据用于测试', !!staleTok && !quizSvc.unseal(staleTok), staleTok.length);
+  const prg = await api('POST', '/quiz/progress', { token: staleTok, answers: ['A'], cur: 0 }, ct);
+  check('过期票据也能存进度', prg.code === 0 && prg.data.saved === true, prg);
+  check('过期票据被重签成新票据', !!prg.data.token && prg.data.token !== staleTok, prg.data && prg.data.token && prg.data.token.length);
+  const packNew = quizSvc.unseal(prg.data.token);
+  check('新票据有效期已刷新', !!packNew && packNew.exp > Date.now(), packNew && packNew.exp);
+  check('新票据与原卷题量一致', !!packNew && packNew.a.length === packRaw.a.length, packNew && packNew.a.length);
+
+
+  // 17. 答题提醒冷却：5 分钟内不重复弹
+  ({ w, doc, errs } = await renderPage(ct, login.user, login.family, '#/c/pet', {
+    ['hpp_quiz_nudge_' + login.user.id]: Date.now(),
+  }));
+  await sleep(700);
+  check('冷却期内不再弹今日任务提醒', !doc.querySelector('.qn-overlay'), 'still popping');
+  check('冷却不影响页面渲染', !!doc.querySelector('.pet-3d, .pet-card, #screen') || doc.body.textContent.length > 20);
+  check('冷却逻辑无脚本错误', errs.length === 0, errs);
+  w.close();
+  // 刚过 5 分钟（6 分钟前提醒过）就该重新提醒了
+  ({ w, doc, errs } = await renderPage(ct, login.user, login.family, '#/c/pet', {
+    ['hpp_quiz_nudge_' + login.user.id]: Date.now() - 6 * 60 * 1000,
+  }));
+  await sleep(900);
+  check('超过冷却期会重新提醒', !!doc.querySelector('.qn-overlay'), 'no .qn-overlay');
   w.close();
 
   console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);

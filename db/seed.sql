@@ -7,28 +7,30 @@
 USE homepet_points;
 
 -- -------------------------------------------------------------
--- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle/capybara · 17 种）
+-- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle/capybara/ragdoll/squirrel · 19 种）
 --    species 与前端 public/js/zodiac.js 的物种键一一对应
 -- -------------------------------------------------------------
 INSERT INTO pet_template (code, name, species, rarity, price, description, default_avatar)
 VALUES
-  ('rat',      '子鼠·灵灵',   'rat',     'common', 200,  '机灵的小老鼠，新手最贴心的伙伴',                              'rat'),
-  ('ox',       '丑牛·憨憨',   'ox',      'common', 240,  '踏实勤恳的小牛，稳稳的陪伴',                                  'ox'),
-  ('tiger',    '寅虎·威威',   'tiger',   'rare',   520,  '虎头虎脑，勇气满满的小老虎',                                  'tiger'),
-  ('rabbit',   '卯兔·乖乖',   'rabbit',  'rare',   600,  '软软糯糯的长耳兔',                                            'rabbit'),
-  ('dragon',   '辰龙·星星',   'dragon',  'legend', 1200, '传说中自带星光的幼龙',                                        'dragon'),
-  ('snake',    '巳蛇·溜溜',   'snake',   'common', 300,  '滑溜溜的小青蛇，温柔又机灵',                                  'snake'),
-  ('horse',    '午马·奔奔',   'horse',   'rare',   640,  '爱奔跑的小马驹，停不下来',                                    'horse'),
-  ('goat',     '未羊·绵绵',   'goat',    'common', 360,  '绵软的小羊，咩咩超治愈',                                      'goat'),
-  ('monkey',   '申猴·皮皮',   'monkey',  'rare',   560,  '上蹿下跳的小皮猴',                                            'monkey'),
-  ('rooster',  '酉鸡·喔喔',   'rooster', 'common', 320,  '神气的小公鸡，每天叫醒你',                                    'rooster'),
-  ('dog',      '戌狗·汪汪',   'dog',     'common', 280,  '忠心的小狗狗，摇尾巴等你回家',                                'dog'),
-  ('pig',      '亥猪·胖胖',   'pig',     'common', 400,  '粉嘟嘟的小猪，吃了睡睡了吃',                                  'pig'),
-  ('unicorn',  '星光独角兽', 'unicorn', 'legend', 50,   '传说中踏着星光而来的独角兽，彩虹鬃毛会随心情流动',            'unicorn'),
-  ('panda',    '熊猫',       'panda',   'rare',   30,   '黑白团子，抱着竹子的国宝小可爱，据说是竹林里最会撒娇的一只',  'panda'),
-  ('moonfox',  '月影灵狐',   'moonfox', 'legend', 50,   '踏月而行的白狐，皮毛上的紫色月纹会在月圆之夜发出微光，传说它有两条尾巴', 'moonfox'),
-  ('turtle',   '乌龟悠然',   'turtle',  'rare',   30,   '慢悠悠的小乌龟，背着小绿壳，走得慢但从不缺席',                   'turtle'),
-  ('capybara', '卡皮·巴拉', 'capybara', 'legend', 50,  '佛系水豚，泡在温水里能发呆一整天，据说和谁都能处成朋友',          'capybara');
+  ('rat',      '子鼠·灵灵',   'rat',     'common',   20,  '机灵的小老鼠，新手最贴心的伙伴',                              'rat'),
+  ('ox',       '丑牛·憨憨',   'ox',      'common',   20,  '踏实勤恳的小牛，稳稳的陪伴',                                  'ox'),
+  ('tiger',    '寅虎·威威',   'tiger',   'rare',    30,  '虎头虎脑，勇气满满的小老虎',                                  'tiger'),
+  ('rabbit',   '卯兔·乖乖',   'rabbit',  'rare',    30,  '软软糯糯的长耳兔',                                            'rabbit'),
+  ('dragon',   '辰龙·星星',   'dragon',  'legend',   50,  '传说中自带星光的幼龙',                                        'dragon'),
+  ('snake',    '巳蛇·溜溜',   'snake',   'common',   20,  '滑溜溜的小青蛇，温柔又机灵',                                  'snake'),
+  ('horse',    '午马·奔奔',   'horse',   'rare',    30,  '爱奔跑的小马驹，停不下来',                                    'horse'),
+  ('goat',     '未羊·绵绵',   'goat',    'common',   20,  '绵软的小羊，咩咩超治愈',                                      'goat'),
+  ('monkey',   '申猴·皮皮',   'monkey',  'rare',    30,  '上蹿下跳的小皮猴',                                            'monkey'),
+  ('rooster',  '酉鸡·喔喔',   'rooster', 'common',   20,  '神气的小公鸡，每天叫醒你',                                    'rooster'),
+  ('dog',      '戌狗·汪汪',   'dog',     'common',   20,  '忠心的小狗狗，摇尾巴等你回家',                                'dog'),
+  ('pig',      '亥猪·胖胖',   'pig',     'common',   20,  '粉嘟嘟的小猪，吃了睡睡了吃',                                  'pig'),
+  ('unicorn',  '星光独角兽', 'unicorn', 'legend',   50,  '传说中踏着星光而来的独角兽，彩虹鬃毛会随心情流动',            'unicorn'),
+  ('panda',    '熊猫',       'panda',   'rare',    30,  '黑白团子，抱着竹子的国宝小可爱，据说是竹林里最会撒娇的一只',  'panda'),
+  ('moonfox',  '月影灵狐',   'moonfox', 'legend',   50,  '踏月而行的白狐，皮毛上的紫色月纹会在月圆之夜发出微光，传说它有两条尾巴', 'moonfox'),
+  ('turtle',   '乌龟悠然',   'turtle',  'rare',    30,  '慢悠悠的小乌龟，背着小绿壳，走得慢但从不缺席',                   'turtle'),
+  ('capybara', '卡皮·巴拉', 'capybara', 'legend',   50,  '佛系水豚，泡在温水里能发呆一整天，据说和谁都能处成朋友',          'capybara'),
+  ('ragdoll',  '布偶·糯糯', 'ragdoll',  'rare',    30,  '软乎乎的布偶猫，被抱起来就整只瘫在你身上，最喜欢跟在小主人脚边转', 'ragdoll'),
+  ('squirrel', '松鼠·蓬蓬', 'squirrel', 'common',   20,  '尾巴比身体还大的小松鼠，抱着橡果不撒手，最爱把好吃的藏在树洞里', 'squirrel');
 
 -- -------------------------------------------------------------
 -- 10. pet_stage 形态（每只宠物 3 形态：幼年 1-4 / 成长 5-9 / 终极 10）
@@ -67,6 +69,8 @@ VALUES
 -- 13. item_template 道具模板（24 种在售 · 与线上数据一致）
 --     effect_json：食品/清洁/玩具即时生效；wear 为装饰；appearance 为特殊
 --     价格口径：**以线上库为准**（2026-11-03 全表对齐，见 db/migrations/2026-11-03-item-price-sync.sql）。
+--     2026-12-02 起默认价改以「樱桃园🍒」家庭设定的价格为系统初始化价格（见 2026-12-02-shop-default-price.sql）：
+--     宠物按稀有度 common 20 / rare 30 / legend 50；食品玩具的低价款沿用樱桃园调低后的数值。
 --       早先 2026-10-25 的平衡值（db/archive/migrate-rebalance-items.sql）已被线上实价取代，
 --       那份脚本里的价格是旧的、偏高的，不要再拿它覆盖线上。
 --     装扮按品级定价：普通 50 / 稀有 75 / 传说(epic) 100（与线上一致，未变动）
@@ -79,7 +83,7 @@ VALUES
   -- 食品 ------------------------------------------------------
   ('carrot',      '脆脆胡萝卜', 'food',       NULL,   3,  'common', 'carrot',      '{"exp": 3, "mood": 3, "satiety": 10}',    '饱食+10，心情+3，经验+3',       1, 1),
   ('fish',        '小饼干',     'food',       NULL,   2,  'common', 'fish',        '{"exp": 2, "satiety": 13}',             '饱食+13，经验+2',              1, 1),
-  ('apple',       '红苹果',     'food',       NULL,   5,  'common', 'apple',       '{"exp": 5, "mood": 5, "satiety": 16}',    '饱食+16，心情+5，经验+5',       1, 1),
+  ('apple',       '红苹果',     'food',       NULL,   4,  'common', 'apple',       '{"exp": 5, "mood": 5, "satiety": 16}',    '饱食+16，心情+5，经验+5',       1, 1),
   ('milk',        '牛奶',       'food',       NULL,   5,  'common', 'milk',        '{"exp": 5, "mood": 7, "satiety": 22}',    '饱食+22，心情+7，经验+8',       1, 1),
   ('pudding',     '布丁',       'food',       NULL,   8,  'common', 'pudding',     '{"exp": 8, "mood": 8, "satiety": 28}',   '饱食+28，心情+8，经验+8',      1, 1),
   ('cake',        '小蛋糕',     'food',       NULL,  10,  'common', 'cake',        '{"exp": 10, "mood": 11, "satiety": 37}',  '饱食+37，心情+11，经验+10',     1, 1),
@@ -93,11 +97,11 @@ VALUES
   ('facewash',    '洗面奶',     'clean',      NULL,   6,  'common', 'facewash',    '{"exp": 6, "mood": 5, "clean": 34}',    '清洁+34，心情+5，经验+6',       1, 1),
   ('bathtub',     '大浴盆',     'clean',      NULL,  15,  'rare',   'bathtub',     '{"exp": 15, "mood": 12, "clean": 88}',  '清洁+88，心情+12，经验+15',     1, 1),
   -- 玩具 ------------------------------------------------------
-  ('ball',        '玩具球',     'toy',        NULL,   4,  'common', 'ball',        '{"exp": 4, "mood": 7}',                 '心情+7，经验+4',               1, 1),
-  ('yarn',        '毛线球',     'toy',        NULL,   5,  'common', 'yarn',        '{"exp": 5, "mood": 10}',                '心情+10，经验+5',              1, 1),
-  ('frisbee',     '飞盘',       'toy',        NULL,   8,  'rare',   'frisbee',     '{"exp": 8, "mood": 16}',                '心情+16，经验+8',              1, 1),
-  ('nest',        '小窝',       'toy',        NULL,  10,  'rare',   'nest',        '{"mood": 29}',                        '舒适小窝，心情+29',            1, 1),
-  ('musicbox',    '音乐盒',     'toy',        NULL,  15,  'rare',   'musicbox',    '{"exp": 15, "mood": 38}',               '心情+38，经验+15',             1, 1),
+  ('ball',        '玩具球',     'toy',        NULL,   2,  'common', 'ball',        '{"exp": 4, "mood": 7}',                 '心情+7，经验+4',               1, 1),
+  ('yarn',        '毛线球',     'toy',        NULL,   3,  'common', 'yarn',        '{"exp": 5, "mood": 10}',                '心情+10，经验+5',              1, 1),
+  ('frisbee',     '飞盘',       'toy',        NULL,   5,  'rare',   'frisbee',     '{"exp": 8, "mood": 16}',                '心情+16，经验+8',              1, 1),
+  ('nest',        '小窝',       'toy',        NULL,  8 ,  'rare',   'nest',        '{"mood": 29}',                        '舒适小窝，心情+29',            1, 1),
+  ('musicbox',    '音乐盒',     'toy',        NULL,  10,  'rare',   'musicbox',    '{"exp": 15, "mood": 38}',               '心情+38，经验+15',             1, 1),
   -- 装扮 ------------------------------------------------------
   ('suit_winter',    '冬日毛线装', 'wear', 'body',  50,  'common', 'suit_winter',    NULL, '毛线帽+围巾+毛衣，暖冬三件套',              1, 1),
   ('suit_student',   '学院学生装', 'wear', 'body',  50,  'common', 'suit_student',   NULL, '白衬衫+藏青西装+红领结+格纹短裤+双肩包，上学去咯', 1, 1),
@@ -170,3 +174,11 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description),
   sort        = VALUES(sort),
   enabled     = VALUES(enabled);
+
+-- -------------------------------------------------------------
+-- 平台超级管理员（内置账号，密码 Aa111111）
+--   已有同名账号时不覆盖（ON DUPLICATE 只写回 username），避免把改过的密码冲掉
+-- -------------------------------------------------------------
+INSERT INTO platform_admin (username, password_hash, status)
+VALUES ('administrator', '$2a$10$KigqCRJoGauSKK2ZqiTOWOztsbLUYMdvFGUcyTRvTuwPgOQyCgT8y', 1)
+ON DUPLICATE KEY UPDATE username = VALUES(username);

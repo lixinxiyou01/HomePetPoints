@@ -58,13 +58,13 @@ function renderPage(hash, session) {
   // --- 1. 管理列表与权限 ---
   console.log('\n[1] 管理列表与权限');
   const admin = (await api('GET', '/pets/admin', null, pt)).data;
-  check('管理列表返回 17 只宠物', admin.length === 17, admin.length);
+  check('管理列表返回 19 只宠物', admin.length === 19, admin.length);
   const dog = admin.find(p => p.code === 'dog');
   const rat = admin.find(p => p.code === 'rat');
-  check('带全局默认价且未自定义', dog.price === 280 && dog.base_price === 280 && !dog.customized,
+  check('带全局默认价且未自定义', dog.price === 20 && dog.base_price === 20 && !dog.customized,
     JSON.stringify(dog));
   check('默认上架', dog.enabled === 1);
-  check('子鼠已恢复为普通价 200', rat && rat.base_price === 200, rat && rat.base_price);
+  check('子鼠已恢复为普通价 20', rat && rat.base_price === 20, rat && rat.base_price);
   check('孩子访问宠物管理被拒', (await api('GET', '/pets/admin', null, login.token)).code === 403);
   check('孩子改宠物配置被拒', (await api('PATCH', '/pets/admin/' + dog.id, { price: 1 }, login.token)).code === 403);
 
@@ -73,7 +73,7 @@ function renderPage(hash, session) {
   const patched = await api('PATCH', '/pets/admin/' + dog.id, { price: 88 }, pt);
   check('保存成功', patched.code === 0, patched.msg);
   check('价格=88 且标记自定义', patched.data.price === 88 && patched.data.customized === true, JSON.stringify(patched.data));
-  check('系统默认价仍是 280', patched.data.base_price === 280);
+  check('系统默认价仍是 20', patched.data.base_price === 20);
   check('单独改上下架不丢价格', (await api('PATCH', '/pets/admin/' + dog.id, { enabled: 1 }, pt)).data.price === 88);
   check('0 分被拒', (await api('PATCH', '/pets/admin/' + dog.id, { price: 0 }, pt)).code === 400);
   check('负数被拒', (await api('PATCH', '/pets/admin/' + dog.id, { price: -5 }, pt)).code === 400);
@@ -100,7 +100,7 @@ function renderPage(hash, session) {
   await api('PATCH', '/pets/admin/' + pig.id, { enabled: false }, pt);
   const afterOff = (await api('GET', '/pets/templates', null, login.token)).data;
   check('孩子商城不再显示已下架宠物', !afterOff.find(p => p.code === 'pig'), afterOff.length);
-  check('商城少掉下架的那只（17 → 16）', afterOff.length === 16, afterOff.length);
+  check('商城少掉下架的那只（19 → 18）', afterOff.length === 18, afterOff.length);
   check('下架后领养被拒', (await api('POST', '/pets/adopt', { petTemplateId: pig.id }, login.token)).code !== 0);
   const adminOff = (await api('GET', '/pets/admin', null, pt)).data.find(p => p.code === 'pig');
   check('管理页仍可见（已下架）', !!adminOff && adminOff.enabled === 0);
@@ -110,13 +110,13 @@ function renderPage(hash, session) {
   console.log('\n[5] 隔离与恢复默认');
   const reg2 = await api('POST', '/auth/register', { nickname: 'PB' + ts, password: 'Admin@123', familyName: 'PB' + ts });
   const other = (await api('GET', '/pets/admin', null, reg2.data.token)).data.find(p => p.code === 'dog');
-  check('另一家庭仍是默认 280 分', other && other.price === 280, other && other.price);
+  check('另一家庭仍是默认 20 分', other && other.price === 20, other && other.price);
   check('另一家庭仍默认上架', other && other.enabled === 1);
   check('另一家庭未标记自定义', other && other.customized === false);
   const reset = await api('DELETE', '/pets/admin/' + dog.id, null, pt);
-  check('恢复后价格=280、上架', reset.data.price === 280 && reset.data.enabled === 1, JSON.stringify(reset.data));
+  check('恢复后价格=20、上架', reset.data.price === 20 && reset.data.enabled === 1, JSON.stringify(reset.data));
   check('恢复后无自定义标记', reset.data.customized === false);
-  check('孩子商城重新可见（默认价）', !!(await api('GET', '/pets/templates', null, login.token)).data.find(p => p.code === 'dog' && p.price === 280));
+  check('孩子商城重新可见（默认价）', !!(await api('GET', '/pets/templates', null, login.token)).data.find(p => p.code === 'dog' && p.price === 20));
   check('重复恢复不报错', (await api('DELETE', '/pets/admin/' + dog.id, null, pt)).code === 0);
   await api('DELETE', '/pets/admin/' + pig.id, null, pt);
 
@@ -129,9 +129,9 @@ function renderPage(hash, session) {
   const petTab = doc.querySelector('[data-sa-cat="pet"]');
   check('有宠物分类按钮', !!petTab);
   petTab.click(); await sleep(120);
-  check('宠物页渲染 17 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 17,
+  check('宠物页渲染 19 行（含子鼠）', doc.querySelectorAll('[data-sa-pet-edit]').length === 19,
     doc.querySelectorAll('[data-sa-pet-edit]').length);
-  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 17);
+  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-pet-toggle]').length === 19);
   check('宠物行显示领养价', /\d+ 分/.test(doc.getElementById('sa_list').textContent));
   doc.querySelector('[data-sa-pet-edit]').click(); await sleep(60);
   check('编辑弹窗有领养价输入', !!doc.getElementById('sa_pet_price'));

@@ -1,4 +1,4 @@
-// 每日答题：状态 / 出题 / 交卷（口算、背诗接句、成语填字）
+// 每日答题：状态 / 出题 / 交卷（口算、背诗接句、成语填字、英语单词、识字组词）
 // 孩子专属；答案经 AEAD 密封在票据里，只在服务端判分。
 const express = require('express');
 const crypto = require('crypto');
@@ -69,12 +69,70 @@ async function pendingWrong(uid, type, limit) {
   return rows;
 }
 
+// ---------------- 答题进度草稿（中途退出后接着答） ----------------
+// 每次作答都往 quiz_draft 写一条（孩子+题型+自然日 唯一）。草稿里存的是本次题面的
+// 密封票据：即使票据过了有效期也能解出原题，续答时原样重签一张新有效期即可，
+// 题目、答案、选项都不变，孩子看到的还是同一张卷子。
+async function loadDraft(uid, type, day) {
+  const [rows] = await pool.execute(
+    `SELECT token, answers_json, cur, answered, total
+       FROM quiz_draft WHERE user_id = ? AND type = ? AND biz_date = ? LIMIT 1`,
+    [uid, type, day]
+  );
+  return rows.length ? rows[0] : null;
+}
+
+async function dropDraft(uid, type, day) {
+  await pool.execute(
+    'DELETE FROM quiz_draft WHERE user_id = ? AND type = ? AND biz_date = ?',
+    [uid, type, day]
+  );
+}
+
+// 票据里的题面 → 下发给客户端的题目结构（与 /start 正常出题保持一致）
+function questionsFromPack(pack) {
+  const qs = Array.isArray(pack.q) ? pack.q : [];
+  return qs.map((q, i) => {
+    const kind = q.kind === 'input' ? 'input' : 'choice';
+    const o = { idx: i, kind, prompt: String(q.prompt || '') };
+    if (kind === 'choice') {
+      o.options = Array.isArray(q.options) ? q.options : [];
+      o.hint = q.hint || '';
+      o.note = q.note || '';
+    }
+    if (q.retest) o.retest = true;
+    return o;
+  });
+}
+
+// 续答：把草稿里的票据重新签一份（题目/答案不变，只换有效期）
+function resealPack(pack) {
+  return quiz.seal(Object.assign({}, pack, { exp: Date.now() + quiz.tokenMinutes() * 60 * 1000 }));
+}
+
 // 今日任务总览
 router.get('/status', authenticate, asyncHandler(async (req, res) => {
   if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
   const prof = await loadProfile(req.user.userId);
   const [acc] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
   const wrong = await wrongCounts(req.user.userId);
+  // 今天还没交卷的草稿：列表上显示「继续 3/10」，也是续答的入口
+  const [drows] = await pool.execute(
+    `SELECT type, cur, answered, total, updated_at
+       FROM quiz_draft WHERE user_id = ? AND biz_date = ?`,
+    [req.user.userId, prof.day]
+  );
+  const drafts = {};
+  for (const r of drows) {
+    const answered = Number(r.answered) || 0;
+    if (answered <= 0) continue;                 // 还没答任何一题就不提示续答
+    drafts[r.type] = {
+      cur: Number(r.cur) || 0,
+      answered,
+      total: Number(r.total) || 0,
+      updatedAt: r.updated_at,
+    };
+  }
   const types = keys.map((k) => ({
     type: k,
     name: T[k].name,
@@ -91,18 +149,74 @@ router.get('/status', authenticate, asyncHandler(async (req, res) => {
     balance: acc.length ? acc[0].balance : 0,
     earnedToday: types.reduce((s, t) => s + (t.today.awarded || 0), 0),
     wrong,
+    drafts,
     types,
   });
 }));
 
 // 开始一次答题：下发题目 + 密封票据
+// 如果今天这一类还有没交卷的草稿 → 默认接着上次的卷子继续（resumed=true）；
+// 传 fresh=true 则表示「换一批题」，丢掉草稿重新出。
 router.post('/start', authenticate, asyncHandler(async (req, res) => {
   if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
   const type = String((req.body && req.body.type) || '');
   if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
   const prof = await loadProfile(req.user.userId);
-  // 错题优先：先把待复测的错题排进卷子前面（上限 retestMax，留出位置给新题）
   const conf = T[type];
+  const fresh = !!(req.body && req.body.fresh);
+
+  if (!fresh) {
+    const draft = await loadDraft(req.user.userId, type, prof.day);
+    if (draft) {
+      const pack = quiz.unseal(draft.token, { ignoreExp: true });
+      if (pack && Number(pack.u) === req.user.userId && pack.t === type && pack.d === prof.day) {
+        const questions = questionsFromPack(pack);
+        const right = Array.isArray(pack.a) ? pack.a : [];
+        let saved = draft.answers_json;
+        if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (e) { saved = null; } }
+        const filled = new Array(questions.length).fill('');
+        if (Array.isArray(saved)) {
+          saved.slice(0, filled.length).forEach((a, i) => { filled[i] = a == null ? '' : String(a); });
+        }
+        // 已经答过的题把判定结果一并带回去，孩子看到的是「已答、已锁定」而不是空题
+        const checked = {};
+        for (let i = 0; i < filled.length; i++) {
+          if (!String(filled[i]).trim()) continue;
+          const helped = filled[i] === '__HELP__';
+          checked[i] = { ok: !helped && quiz.isCorrect(type, right[i], filled[i]), answer: right[i], helped };
+        }
+        const token = resealPack(pack);
+        await pool.execute(
+          'UPDATE quiz_draft SET token = ? WHERE user_id = ? AND type = ? AND biz_date = ?',
+          [token, req.user.userId, type, prof.day]
+        );
+        return ok(res, {
+          token,
+          type,
+          grade: pack.g,
+          total: questions.length,
+          passLine: Math.min(conf.pass, questions.length),
+          score: conf.score,
+          mode: conf.mode,
+          questions,
+          retestCount: questions.filter((q) => q.retest).length,
+          alreadyAwarded: (prof.today[type] || {}).awarded > 0,
+          resumed: true,
+          answers: filled,
+          cur: Number(draft.cur) || 0,
+          checked,
+        });
+      }
+      // 票据坏了 / 不是今天的：这条草稿没用了
+      await dropDraft(req.user.userId, type, prof.day);
+    }
+  } else {
+    await dropDraft(req.user.userId, type, prof.day);
+  }
+  // 顺手清掉昨天及更早的草稿，表里不堆垃圾
+  await pool.execute('DELETE FROM quiz_draft WHERE user_id = ? AND biz_date < ?', [req.user.userId, prof.day]);
+
+  // 错题优先：先把待复测的错题排进卷子前面（上限 retestMax，留出位置给新题）
   const retestMax = Math.max(0, Math.min(conf.total, Number(T.retestMax) || 0));
   const reuse = await pendingWrong(req.user.userId, type, retestMax);
   const built = await quiz.buildQuiz(type, prof.grade, reuse);
@@ -116,8 +230,9 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
     g: prof.grade,
     a: built.answers,
     p: built.questions.map((q) => q.prompt),   // 题干随票据走，便于记录作答明细
-    // 完整题面（含选项/释义）：交卷时用它写错题本，复测时原样重出
+    // 完整题面（含选项/释义/题型）：交卷时用它写错题本，复测/续答时原样重出
     q: built.questions.map((q) => ({
+      kind: q.kind,
       prompt: q.prompt,
       options: q.options || null,
       hint: q.hint || '',
@@ -139,6 +254,52 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
     retestCount: built.retestCount || 0,
     alreadyAwarded: (prof.today[type] || {}).awarded > 0,
   });
+}));
+
+// 保存答题进度：前端每答一题（以及退出时）调一次，落一条草稿。
+// 同一孩子+题型+自然日只有一条，后写覆盖；票据快过期时顺带重签一张新的返回给客户端。
+router.post('/progress', authenticate, asyncHandler(async (req, res) => {
+  if (req.user.role !== 'child') return fail(res, Err.FORBIDDEN, '答题只有孩子能玩');
+  const body = req.body || {};
+  const pack = quiz.unseal(body.token, { ignoreExp: true });
+  if (!pack) return fail(res, Err.BAD, '题目已过期，请重新出题');
+  if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
+  const type = String(pack.t || '');
+  if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
+  const day = quiz.beijingDay();
+  // 跨天的卷子不存（第二天重开一份新的）
+  if (String(pack.d || '') !== day) return ok(res, { saved: false });
+  // 这张卷子已经交过了（进度请求比交卷晚到）→ 别把刚删掉的草稿又写回来
+  if (pack.j) {
+    const [done] = await pool.execute('SELECT id FROM quiz_attempt WHERE token_id = ? LIMIT 1', [pack.j]);
+    if (done.length) {
+      await dropDraft(req.user.userId, type, day);
+      return ok(res, { saved: false, submitted: true });
+    }
+  }
+
+  const total = Array.isArray(pack.a) ? pack.a.length : 0;
+  const raw = Array.isArray(body.answers) ? body.answers : [];
+  const answers = [];
+  for (let i = 0; i < total; i++) answers.push(raw[i] == null ? '' : String(raw[i]).slice(0, 64));
+  const answered = answers.filter((a) => a.trim()).length;
+  let cur = Number(body.cur);
+  if (!Number.isInteger(cur) || cur < 0) cur = 0;
+  cur = Math.min(cur, Math.max(0, total - 1));
+
+  // 票据剩余不足 10 分钟（或已过期）→ 重签，客户端拿新的继续答，孩子完全无感
+  let token = body.token;
+  if (!pack.exp || pack.exp - Date.now() < 10 * 60 * 1000) token = resealPack(pack);
+
+  await pool.execute(
+    `INSERT INTO quiz_draft (family_id, user_id, type, biz_date, token, answers_json, cur, answered, total)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       token = VALUES(token), answers_json = VALUES(answers_json),
+       cur = VALUES(cur), answered = VALUES(answered), total = VALUES(total)`,
+    [req.user.familyId, req.user.userId, type, day, token, JSON.stringify(answers), cur, answered, total]
+  );
+  return ok(res, { saved: true, token, cur, answered, total });
 }));
 
 // 交卷：判分 -> 记录 -> 达标发分（一天一类只入账一次）
@@ -165,6 +326,8 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
     if (dupRow.length) {
       const d = dupRow[0];
       const [acc0] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
+      // 已经交过卷了，草稿没有存在的意义
+      await dropDraft(req.user.userId, type, quiz.beijingDay());
       let details0 = d.detail_json;
       if (typeof details0 === 'string') { try { details0 = JSON.parse(details0); } catch (e) { details0 = []; } }
       return ok(res, {
@@ -285,6 +448,8 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
     // 徽章评估失败不影响发分结果
     try { await evaluateBadges(req.user.userId, req.user.familyId); } catch (e) { /* ignore */ }
   }
+  // 交卷成功 → 清掉这次答题的进度草稿（下次「再练」是全新一份）
+  await dropDraft(req.user.userId, type, day);
   const [acc] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [req.user.userId]);
   return ok(res, {
     type,
@@ -346,6 +511,19 @@ router.post('/help', authenticate, asyncHandler(async (req, res) => {
   const idx = Number(body.idx);
   if (!Number.isInteger(idx) || idx < 0 || idx >= answers.length) return fail(res, Err.BAD, '题号不合法');
   const prompt = (qs[idx] || {}).prompt || '';
+  // 识字组词：题干就是挖空词语，直接还原成完整词语 + 释义
+  if (type === 'wordcraft') {
+    const word = String(prompt || '').replace('（ ）', String(answers[idx] || ''));
+    const note = String((qs[idx] || {}).note || '').trim();
+    return ok(res, {
+      idx,
+      type,
+      answer: answers[idx],
+      title: '',
+      author: '',
+      explain: note ? `「${word}」：${note}` : `「${word}」：记住这个词的写法，下次就认得啦`,
+    });
+  }
   let row = null;
   if (type === 'poem') {
     // 诗词题：按票据里的诗 id 取全诗（题目是现场生成的，题库里没有对应题干）

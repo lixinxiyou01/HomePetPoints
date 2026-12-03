@@ -74,12 +74,15 @@ async function refreshAt(hash, session) {
   const app = w.document.getElementById('app');
   const text = (app ? app.textContent : '').replace(/\s+/g, ' ').trim();
   const stillLoading = !!w.document.getElementById('loading');
+  // jsdom 26 起 window.close() 之后文档不可再查，DOM 事实必须在 close 之前取证
   const result = {
     text,
     stillLoading,
     errs,
     hash: w.location.hash,
     stored: w.localStorage.getItem('hpp_store'),
+    hasStage: !!w.document.querySelector('.pet-stage, .pet-3d-wrap'),
+    actCount: w.document.querySelectorAll('[data-act]').length,
     doc: w.document,
   };
   w.close();
@@ -94,8 +97,8 @@ async function refreshAt(hash, session) {
   console.log('\n[1] 孩子刷新在 #/c/pet');
   let r = await refreshAt('#/c/pet', child);
   check('不再停在加载中', !r.stillLoading, r.stillLoading ? '仍有 #loading 节点' : '');
-  check('渲染出宠物舞台', !!r.doc.querySelector('.pet-stage, .pet-3d-wrap'), r.text.slice(0, 80));
-  check('渲染出互动按钮', r.doc.querySelectorAll('[data-act]').length === 4, r.doc.querySelectorAll('[data-act]').length);
+  check('渲染出宠物舞台', r.hasStage, r.text.slice(0, 80));
+  check('渲染出互动按钮', r.actCount === 4, r.actCount);
   check('无脚本错误', r.errs.length === 0, r.errs.join(' | '));
 
   // 2. 孩子刷新在「我的」页
@@ -129,7 +132,7 @@ async function refreshAt(hash, session) {
   console.log('\n[6] 孩子带会话访问根路径');
   r = await refreshAt('', child);
   check('落到孩子首页', r.hash === '#/c/pet', r.hash);
-  check('渲染宠物页而非登录页', !!r.doc.querySelector('.pet-stage, .pet-3d-wrap'), r.text.slice(0, 80));
+  check('渲染宠物页而非登录页', r.hasStage, r.text.slice(0, 80));
 
   console.log('\n[7] 家长带会话访问根路径');
   r = await refreshAt('', parent);

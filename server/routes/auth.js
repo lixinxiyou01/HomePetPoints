@@ -5,44 +5,66 @@ const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { signToken, authenticate } = require('../middleware/auth');
 const { ok, fail, Err } = require('../utils/response');
-const { genInviteCode } = require('../utils/id');
+const { genInviteCode, normalizeInviteCode } = require('../utils/id');
 const { withTransaction } = require('../services/account');
 const { audit } = require('../utils/audit');
 const asyncHandler = require('../utils/handler');
 
 // 生成一个保证唯一的邀请码
 async function uniqueInviteCode() {
-  let invite, tries = 0;
-  while (tries++ < 20) {
-    invite = genInviteCode();
+  for (let i = 0; i < 20; i++) {
+    const invite = genInviteCode();
     const [d] = await pool.execute('SELECT id FROM family WHERE invite_code = ?', [invite]);
-    if (!d.length) break;
+    if (!d.length) return invite;
   }
-  return invite;
+  // 连撞 20 次说明码池异常（或有人疯狂注册），宁可报错也别插进一个重复码
+  throw new Error('生成家庭码失败，请稍后重试');
 }
 
 // 注册家长并自动创建家庭，当前用户成为主家长（owner）
+// inviteCode 可选：填了就用家长自定义的家庭码，留空则自动生成 6 位
 router.post('/register', asyncHandler(async (req, res) => {
   const { nickname, password, familyName } = req.body || {};
   if (!nickname || !password || !familyName)
     return fail(res, Err.BAD, '昵称、密码、家庭名称必填');
   if (String(password).length < 6) return fail(res, Err.BAD, '密码至少 6 位');
-  const passwordHash = await bcrypt.hash(password, 10);
-  const invite = await uniqueInviteCode();
 
-  const result = await withTransaction(async (conn) => {
-    const [f] = await conn.execute(
-      'INSERT INTO family (name, invite_code, owner_user_id) VALUES (?, ?, 0)',
-      [familyName, invite]
-    );
-    const familyId = f.insertId;
-    const [u] = await conn.execute(
-      'INSERT INTO user (family_id, role, nickname, password_hash) VALUES (?, ?, ?, ?)',
-      [familyId, 'owner', nickname, passwordHash]
-    );
-    await conn.execute('UPDATE family SET owner_user_id = ? WHERE id = ?', [u.insertId, familyId]);
-    return { familyId, userId: u.insertId };
-  });
+  const rawCode = req.body && req.body.inviteCode;
+  const wantCustom = rawCode !== undefined && rawCode !== null && String(rawCode).trim() !== '';
+  let invite;
+  if (wantCustom) {
+    const r = normalizeInviteCode(rawCode);
+    if (r.error) return fail(res, Err.BAD, r.error);
+    invite = r.code;
+    // 先查一次给出友好提示；并发下仍可能撞，事务里的唯一键会兜住
+    const [dup] = await pool.execute('SELECT id FROM family WHERE invite_code = ?', [invite]);
+    if (dup.length) return fail(res, Err.CONFLICT, `家庭码 ${invite} 已被占用，换一个吧`);
+  } else {
+    invite = await uniqueInviteCode();
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  let result;
+  try {
+    result = await withTransaction(async (conn) => {
+      const [f] = await conn.execute(
+        'INSERT INTO family (name, invite_code, owner_user_id) VALUES (?, ?, 0)',
+        [familyName, invite]
+      );
+      const familyId = f.insertId;
+      const [u] = await conn.execute(
+        'INSERT INTO user (family_id, role, nickname, password_hash) VALUES (?, ?, ?, ?)',
+        [familyId, 'owner', nickname, passwordHash]
+      );
+      await conn.execute('UPDATE family SET owner_user_id = ? WHERE id = ?', [u.insertId, familyId]);
+      return { familyId, userId: u.insertId };
+    });
+  } catch (e) {
+    if (e && (e.code === 'ER_DUP_ENTRY' || e.errno === 1062))
+      return fail(res, Err.CONFLICT, `家庭码 ${invite} 已被占用，换一个吧`);
+    throw e;
+  }
 
   await audit({ familyId: result.familyId, operatorId: result.userId, action: 'family.create', targetType: 'family', targetId: result.familyId });
   const token = signToken({ uid: result.userId, fid: result.familyId, role: 'owner' });
@@ -59,10 +81,11 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!inviteCode || !nickname || !password)
     return fail(res, Err.BAD, '家庭码、昵称、密码必填');
   const [fam] = await pool.execute(
-    'SELECT id, name, invite_code, allow_child_redeem FROM family WHERE invite_code = ?',
+    'SELECT id, name, invite_code, allow_child_redeem, status FROM family WHERE invite_code = ?',
     [inviteCode]
   );
   if (!fam.length) return fail(res, Err.NOTFOUND, '家庭码不存在');
+  if (Number(fam[0].status) === 0) return fail(res, Err.FORBIDDEN, '这个家庭已被平台停用，请联系管理员');
   const [users] = await pool.execute(
     'SELECT * FROM user WHERE family_id = ? AND nickname = ? AND role IN ("owner","guardian")',
     [fam[0].id, nickname]
@@ -90,8 +113,9 @@ router.post('/login', asyncHandler(async (req, res) => {
 router.get('/child-profiles', asyncHandler(async (req, res) => {
   const { inviteCode } = req.query || {};
   if (!inviteCode) return fail(res, Err.BAD, '家庭码必填');
-  const [fam] = await pool.execute('SELECT id FROM family WHERE invite_code = ?', [inviteCode]);
+  const [fam] = await pool.execute('SELECT id, status FROM family WHERE invite_code = ?', [inviteCode]);
   if (!fam.length) return fail(res, Err.NOTFOUND, '家庭码不存在');
+  if (Number(fam[0].status) === 0) return fail(res, Err.FORBIDDEN, '这个家庭已被平台停用，请联系管理员');
   const [rows] = await pool.execute(
     `SELECT id, nickname, avatar_key, grade, (pin_hash IS NOT NULL) AS has_pin
        FROM user WHERE family_id = ? AND role = "child" AND status = 1 ORDER BY id`,
@@ -107,10 +131,11 @@ router.post('/child-login', asyncHandler(async (req, res) => {
   const { inviteCode, childId, avatarKey, pin } = req.body || {};
   if (!inviteCode) return fail(res, Err.BAD, '家庭码必填');
   const [fam] = await pool.execute(
-    'SELECT id, name, invite_code FROM family WHERE invite_code = ?',
+    'SELECT id, name, invite_code, status FROM family WHERE invite_code = ?',
     [inviteCode]
   );
   if (!fam.length) return fail(res, Err.NOTFOUND, '家庭码不存在');
+  if (Number(fam[0].status) === 0) return fail(res, Err.FORBIDDEN, '这个家庭已被平台停用，请联系管理员');
 
   let u = null;
   if (childId) {

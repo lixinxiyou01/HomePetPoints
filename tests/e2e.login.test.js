@@ -62,6 +62,14 @@ const lastOf = (w) => JSON.parse(w.localStorage.getItem('hpp_last') || '{}');
   const kidB2 = (await api('POST', '/members/child', { nickname: '小丙', grade: 5, avatarKey: 'dog', pin: '1234', guardianConsent: true }, famB.token)).data;
   check('准备：两家庭三个孩子', !!famA.family.inviteCode && !!famB.family.inviteCode && !!kidB2.id, JSON.stringify({ a: famA.family.inviteCode, b: famB.family.inviteCode }));
 
+  // 第三家：注册时就自定义 8 位家庭码，用来验证「非 6 位码也能登录」
+  const customCode = ('KC' + String(ts).slice(-6)).toUpperCase();
+  const famC = (await api('POST', '/auth/register', {
+    nickname: 'PC' + ts, password: 'Admin@123', familyName: 'C' + ts, inviteCode: customCode,
+  })).data;
+  const kidC = (await api('POST', '/members/child', { nickname: '小丁', grade: 1, avatarKey: 'rabbit', guardianConsent: true }, famC.token)).data;
+  check('准备：自定义码家庭', famC.family.inviteCode === customCode && !!kidC.id, famC.family.inviteCode);
+
   // ---------- 1. 登录页结构 ----------
   console.log('== 1. 页面结构 ==');
   const s1 = openLogin();
@@ -207,10 +215,58 @@ const lastOf = (w) => JSON.parse(w.localStorage.getItem('hpp_last') || '{}');
   await sleep(700);
   check('家长一键登录进概览', w4.location.hash === '#/p/overview', w4.location.hash);
 
-  check('无脚本错误', s1.errs.length + s2.errs.length + s3.errs.length + s4.errs.length === 0,
-    [].concat(s1.errs, s2.errs, s3.errs, s4.errs).join(' | '));
+  // ---------- 6. 注册页：自定义家庭码 ----------
+  console.log('== 6. 注册页自定义家庭码 ==');
+  const s6 = openLogin();
+  const w6 = s6.w, d6 = s6.w.document;
+  await sleep(300);
+  click(w6, d6.querySelector('.auth-foot #to_register'));
+  await sleep(150);
+  const rc = d6.querySelector('#r_code');
+  check('注册页有「家庭码（可选）」输入框', !!rc);
+  check('家庭码输入框上限 12 位', rc && rc.getAttribute('maxlength') === '12', rc && rc.getAttribute('maxlength'));
+  type(w6, rc, 'my-own family!');
+  check('自定义码自动转大写并滤掉非法字符', rc.value === 'MYOWNFAMILY', rc.value);
+  type(w6, rc, 'abcdefghijklmnop'); // 超长 → 截到 12 位
+  check('超长自定义码被截到 12 位', rc.value.length === 12, rc.value);
 
-  s1.w.close(); s2.w.close(); s4.w.close();
+  // 用别的家庭已有的码注册 → 就地报错，不跳转
+  type(w6, rc, famA.family.inviteCode);
+  type(w6, d6.querySelector('#r_nick'), '冒名' + ts);
+  type(w6, d6.querySelector('#r_pwd'), 'Admin@123');
+  type(w6, d6.querySelector('#r_fam'), '冒名家庭' + ts);
+  click(w6, d6.querySelector('#b_reg'));
+  await sleep(800);
+  const dupErr = d6.getElementById('toast');
+  check('重复家庭码给出提示', !!dupErr && /已被占用/.test(dupErr.textContent), dupErr ? dupErr.textContent : 'no toast');
+  check('重复时留在注册页', w6.location.hash === '#/login', w6.location.hash);
+
+  // 换成一个没人用的自定义码 → 注册成功并记住这个码
+  const myCode = ('MY' + String(ts).slice(-6)).toUpperCase();
+  type(w6, rc, myCode);
+  click(w6, d6.querySelector('#b_reg'));
+  await sleep(900);
+  check('自定义家庭码注册成功', w6.location.hash === '#/p/overview', w6.location.hash);
+  check('记住的是自定义家庭码', lastOf(w6).code === myCode, JSON.stringify(lastOf(w6)) + ' / ' + myCode);
+  const myFam = await api('POST', '/auth/login', { inviteCode: myCode, nickname: '冒名' + ts, password: 'Admin@123' });
+  check('新家庭可用自定义码登录', myFam.code === 0 && myFam.data.family.invite_code === myCode, myFam.code);
+
+  // 自定义码（8 位）也能查孩子：孩子登录页不能只认 6 位
+  const s7 = openLogin();
+  const w7 = s7.w, d7 = s7.w.document;
+  await sleep(300);
+  click(w7, d7.querySelector('.auth-tabs .tab[data-m="child"]'));
+  await sleep(120);
+  type(w7, d7.querySelector('#c_code'), customCode);
+  await sleep(800);
+  check('8 位自定义码能查出孩子', d7.querySelectorAll('#c_kids .kid').length === 1, d7.querySelector('#c_kids').textContent.trim().slice(0, 40));
+  check('单孩子自动选中（自定义码）', !!d7.querySelector('#c_kids .kid.sel'), 'no .sel');
+  check('自定义码输入框上限 12 位（孩子端）', d7.querySelector('#c_code').getAttribute('maxlength') === '12');
+
+  check('无脚本错误', s1.errs.length + s2.errs.length + s3.errs.length + s4.errs.length + s6.errs.length + s7.errs.length === 0,
+    [].concat(s1.errs, s2.errs, s3.errs, s4.errs, s6.errs, s7.errs).join(' | '));
+
+  s1.w.close(); s2.w.close(); s4.w.close(); s6.w.close(); s7.w.close();
   console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
   process.exit(fail === 0 ? 0 : 1);
 })().catch((e) => { console.error('ERR', e); process.exit(1); });

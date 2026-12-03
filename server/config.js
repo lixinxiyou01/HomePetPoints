@@ -15,6 +15,8 @@ const config = {
   },
   jwtSecret: process.env.JWT_SECRET || 'homepet_points_dev_secret_change_me',
   jwtExpiresIn: '30d',
+  // 平台超管：独立 Token（带 scope=admin），有效期比家长短，禁用超管账号后立即失效
+  adminJwtExpiresIn: process.env.ADMIN_JWT_EXPIRES_IN || '12h',
   // 业务常量
   pinMaxAttempts: 5,          // 孩子 PIN 连续错误锁定阈值
   reverseWindowMinutes: 5,     // 流水可撤销窗口
@@ -28,13 +30,15 @@ const config = {
     maxHours: 72,             // 离线补算上限
   },
   invCodeLen: 6,
-  // 每日答题：四类任务各自独立计分，一天每类只能入账一次（流水幂等键兜底）
+  // 每日答题：五类任务各自独立计分，一天每类只能入账一次（流水幂等键兜底）
   quiz: {
     math: { name: '口算', total: 10, pass: 9, score: 5, mode: 'input' },
     poem: { name: '古诗接句', total: 10, pass: 9, score: 5, mode: 'choice' },
     idiom: { name: '成语', total: 10, pass: 9, score: 5, mode: 'choice' },
     // 英语单词填空：按孩子年级出的单词卷，10 题答对 9 题（90%）得 5 分
     word: { name: '英语单词', total: 10, pass: 9, score: 5, mode: 'input' },
+    // 识字组词：给词语挖掉一个字，从 4 个同音/形近字里选出正确的（按年级出题）
+    wordcraft: { name: '识字组词', total: 10, pass: 9, score: 5, mode: 'choice' },
     tokenMinutes: 120,          // 题目票据有效期（够孩子慢慢做完）
     secret: process.env.QUIZ_SECRET || 'hpp_quiz_seal_2026',
     // 错题本：每张卷子最多先塞几道待复测的错题（剩下的位置才出新题）
