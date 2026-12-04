@@ -1,5 +1,5 @@
 /* 宠物切换 E2E 回归（jsdom）
- * 场景：孩子拥有多只宠物时，在宠物页切换出战宠物
+ * 场景：孩子拥有多只宠物时，在宠物页切换培养宠物
  * 运行：NODE_PATH=<ws>/node_modules node tests/e2e.pet-switch.test.js
  */
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -92,7 +92,7 @@ async function api(method, p, body, token) {
   swBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await sleep(200);
   check('弹窗打开且标题正确', !doc.getElementById('modal').classList.contains('hidden')
-    && doc.getElementById('modal-title').textContent.includes('切换出战宠物'),
+    && doc.getElementById('modal-title').textContent.includes('切换培养宠物'),
     doc.getElementById('modal-title').textContent);
   const items = doc.querySelectorAll('#modal-body .ps-item');
   check('弹窗内切换项数量 = 宠物数', items.length === 2, items.length);
@@ -101,11 +101,12 @@ async function api(method, p, body, token) {
     doc.querySelector('#modal-body .ps-item.on .ps-name').textContent.trim());
   // 只有出战宠物衰减：弹窗里给出战/休息角标区分
   const onBadge = doc.querySelector('#modal-body .ps-item.on .ps-rest');
-  check('出战项有「出战中」角标', onBadge && onBadge.textContent.trim() === '出战中', onBadge && onBadge.textContent);
+  check('出战项有「培养中」角标', onBadge && onBadge.textContent.trim() === '培养中', onBadge && onBadge.textContent);
   const restItems = Array.from(doc.querySelectorAll('#modal-body .ps-item:not(.on)'));
   check('休息项都有「休息中」角标', restItems.length === 1 && restItems[0].querySelector('.ps-rest').textContent.trim() === '休息中',
     restItems.map((el) => (el.querySelector('.ps-rest') || {}).textContent));
   check('弹窗说明休息不衰减', /不会下降/.test(doc.querySelector('#modal-body .hint').textContent));
+  check('弹窗用「培养」而非「出战」', /开始培养/.test(doc.querySelector('#modal-body .hint').textContent) && !/出战/.test(doc.getElementById('modal-title').textContent));
 
   const other = Array.from(items).find((el) => !el.classList.contains('on'));
   const otherName = other.querySelector('.ps-name').textContent.trim();

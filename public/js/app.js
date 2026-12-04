@@ -943,7 +943,7 @@
       const c = todos.counts || {};
       setPendingBadge((c.pendingRedeem || 0) + (c.pendingApply || 0));
       const children = (members || []).filter(m => m.role === 'child');
-      // 每个孩子：积分 + 出战宠物
+      // 每个孩子：积分 + 培养宠物
       const kids = await Promise.all(children.map(async (ch) => {
         let sum = null, pet = null;
         try { sum = await api('/points/summary?childId=' + ch.id); } catch (e) {}
@@ -1052,7 +1052,7 @@
       $all('[data-qw-open]').forEach(b => b.onclick = () => openWrongBook(b.dataset.qwOpen, b.dataset.qwName));
     } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
   }
-  // 概览·孩子行：头像 + 昵称 + 出战宠物 + 积分 + 快捷入口
+  // 概览·孩子行：头像 + 昵称 + 培养宠物 + 积分 + 快捷入口
   function kidRow({ ch, sum, pet }) {
     const stage = pet && pet.stage ? pet.stage.stage : 1;
     const stageName = pet && window.Zodiac ? window.Zodiac.stageLabel(stage) : '';
@@ -1835,7 +1835,7 @@
           <div class="row-between"><b>家庭参数</b></div>
           <label class="field"><input type="checkbox" id="s_redeem" style="width:auto;margin-right:6px" ${fam.allow_child_redeem ? 'checked' : ''}/>允许孩子自主兑换</label>
           <label class="field">免审批额度（≤该金额的兑换自动通过）</label><input id="s_auto" type="number" value="${fam.auto_approve_cost}" min="0" />
-          <label class="field"><input type="checkbox" id="s_decay" style="width:auto;margin-right:6px" ${fam.pet_decay_enabled ? 'checked' : ''}/>开启宠物状态随时间衰减（只有出战的宠物会掉状态）</label>
+          <label class="field"><input type="checkbox" id="s_decay" style="width:auto;margin-right:6px" ${fam.pet_decay_enabled ? 'checked' : ''}/>开启宠物状态随时间衰减（只有正在培养的宠物会掉状态）</label>
           <label class="field">假期宠物是否衰减</label>
           <label class="field"><input type="checkbox" id="s_vac" style="width:auto;margin-right:6px" ${fam.vacation_mode ? 'checked' : ''}/>勾选后，法定节假日和周末宠物都不衰减（调休补班日仍衰减）</label>
           <div class="hint">按国务院放假调休安排自动判断；普通周末与调休补班日照常衰减。</div>
@@ -2683,10 +2683,10 @@
     }
   }, true);
 
-  // 切换出战宠物弹窗：九宫格缩略卡，点选即切换（原出战宠物留在列表随时换回）
+  // 切换培养宠物弹窗：九宫格缩略卡，点选即切换（原宠物留在列表随时换回）
   function openPetSwitchModal(pets, box) {
     modal({
-      title: '切换出战宠物',
+      title: '切换培养宠物',
       body: `<div class="ps-grid">${pets.map(p => {
         const sp = (p.template && p.template.species) || 'rat';
         const stg = (p.stage && p.stage.stage) || 1;
@@ -2696,10 +2696,10 @@
           <span class="ps-thumb"><img class="ps-img tpl-3d" src="${psk ? suitArt(sp, stg, psk.key) + '.png' : petArt(sp, stg) + '@256.png'}" data-species="${esc(sp)}" data-stage="${stg}" alt="" draggable="false" /></span>
           <span class="ps-name">${esc(p.pet_name)}</span>
           <span class="ps-lv">Lv.${p.level}</span>
-          ${on ? '<span class="ps-rest ps-rest-on">出战中</span>' : '<span class="ps-rest">休息中</span>'}
+          ${on ? '<span class="ps-rest ps-rest-on">培养中</span>' : '<span class="ps-rest">休息中</span>'}
         </button>`;
       }).join('')}</div>
-      <div class="hint" style="margin-top:10px">点一只宠物让它出战。没出战的宠物在休息，饱食、心情、清洁都不会下降。</div>`,
+      <div class="hint" style="margin-top:10px">点一只宠物开始培养。没在培养的宠物在休息，饱食、心情、清洁都不会下降。</div>`,
       actions: [{ label: '关闭', cls: 'btn-ghost' }],
     });
     $all('[data-switch]').forEach(el => el.onclick = async () => {
@@ -2874,7 +2874,7 @@
           <div id="inv_list"></div>
         </div>`;
       $all('[data-act]').forEach(b => b.onclick = () => childInteract(box, pet, b.dataset.act));
-      // 切换出战宠物：场景右上角按钮 → 弹窗九宫格（同一时间只有一只 is_active）
+      // 切换培养宠物：场景右上角按钮 → 弹窗九宫格（同一时间只有一只 is_active）
       const swBtn = document.getElementById('btn_switch_pet');
       if (swBtn) swBtn.onclick = () => openPetSwitchModal(pets, box);
       // 更换套装：场景左上角按钮 → 已穿则询问脱下，未穿则从背包挑选
@@ -3484,13 +3484,13 @@
       const d = await api('/pets/adopt', 'POST', { petTemplateId: tplId });
       closeModal();
       childShop($('#screen'));
-      const yes = await confirmDialog('领养成功', `余额 ${d.balance} 分。要让新宠物立刻出战吗？原宠物会留在「我的宠物」里，随时可以换回来。`);
+      const yes = await confirmDialog('领养成功', `余额 ${d.balance} 分。要让新宠物立刻开始培养吗？原宠物会留在「我的宠物」里，随时可以换回来。`);
       if (yes) {
         await api('/pets/' + d.petId + '/active', 'PATCH');
         navTo('#/c/pet');
         toast('已切换到新宠物');
       } else {
-        toast('已领养，可在宠物页切换出战');
+        toast('已领养，可在宠物页切换培养');
       }
     } catch (e) { showError(e.message); }
   }
@@ -3567,7 +3567,7 @@
         const action = b.dataset.cat === 'food' ? 'feed' : b.dataset.cat === 'clean' ? 'clean' : 'play';
         handleInteract(box, pet, action, Number(b.dataset.consume));
       });
-      // 装扮类可直接给出战宠物穿上
+      // 装扮类可直接给正在培养的宠物穿上
       root.querySelectorAll('[data-wear]').forEach(b => b.onclick = async () => {
         try {
           const ps = await api('/pets/mine');
