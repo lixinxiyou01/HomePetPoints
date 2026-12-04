@@ -99,6 +99,13 @@ async function api(method, p, body, token) {
   check('当前宠物高亮 1 项', doc.querySelectorAll('#modal-body .ps-item.on').length === 1);
   check('高亮的是出战宠物', doc.querySelector('#modal-body .ps-item.on .ps-name').textContent.trim() === activeBefore.pet_name,
     doc.querySelector('#modal-body .ps-item.on .ps-name').textContent.trim());
+  // 只有出战宠物衰减：弹窗里给出战/休息角标区分
+  const onBadge = doc.querySelector('#modal-body .ps-item.on .ps-rest');
+  check('出战项有「出战中」角标', onBadge && onBadge.textContent.trim() === '出战中', onBadge && onBadge.textContent);
+  const restItems = Array.from(doc.querySelectorAll('#modal-body .ps-item:not(.on)'));
+  check('休息项都有「休息中」角标', restItems.length === 1 && restItems[0].querySelector('.ps-rest').textContent.trim() === '休息中',
+    restItems.map((el) => (el.querySelector('.ps-rest') || {}).textContent));
+  check('弹窗说明休息不衰减', /不会下降/.test(doc.querySelector('#modal-body .hint').textContent));
 
   const other = Array.from(items).find((el) => !el.classList.contains('on'));
   const otherName = other.querySelector('.ps-name').textContent.trim();

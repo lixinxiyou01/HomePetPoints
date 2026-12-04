@@ -11,6 +11,11 @@ const RULE = config.petDecay;
 // 不再像旧的「假期模式」那样一勾选就全程暂停。
 // 升满 10 级的宠物不再衰减（FR：满级豁免）
 function computeDecayedState(pet, now, decayEnabled, holidayOff) {
+  // 只有出战（is_active=1）的宠物才衰减；休息中的宠物状态冻结。
+  // 切回出战时由 PATCH /pets/:id/active 把 last_calc_at 拉到当下，所以休息期间不会攒出补算。
+  if (Number(pet.is_active) !== 1) {
+    return { satiety: pet.satiety, mood: pet.mood, clean: pet.clean, hours: 0, resting: true };
+  }
   const last = new Date(pet.last_calc_at).getTime();
   // 离线补算上限 72h 内按北京时间逐日切片，假期小时不计入
   let hours = countDecayHours(last, Number(now), { holidayOff: !!holidayOff, maxHours: RULE.maxHours });

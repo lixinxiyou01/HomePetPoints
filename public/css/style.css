@@ -883,6 +883,9 @@ input.invalid, select.invalid {
 .ps-name { font-size: 12px; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-lv { font-size: 11px; font-weight: 700; color: var(--muted); }
 .ps-item.on .ps-lv { color: var(--primary-d); }
+/* 出战状态角标：只有出战的宠物会掉状态，休息中的冻结 */
+.ps-rest { margin-top: 2px; font-size: 10px; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; background: #eef1f6; color: #7b8698; white-space: nowrap; }
+.ps-rest-on { background: #e8f7ee; color: #2f8b5a; }
 
 /* 配饰栏：4 个槽位 */
 .gear-bar { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 14px 12px; margin-bottom: 14px; }

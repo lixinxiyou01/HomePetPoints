@@ -1835,7 +1835,7 @@
           <div class="row-between"><b>家庭参数</b></div>
           <label class="field"><input type="checkbox" id="s_redeem" style="width:auto;margin-right:6px" ${fam.allow_child_redeem ? 'checked' : ''}/>允许孩子自主兑换</label>
           <label class="field">免审批额度（≤该金额的兑换自动通过）</label><input id="s_auto" type="number" value="${fam.auto_approve_cost}" min="0" />
-          <label class="field"><input type="checkbox" id="s_decay" style="width:auto;margin-right:6px" ${fam.pet_decay_enabled ? 'checked' : ''}/>开启宠物状态随时间衰减</label>
+          <label class="field"><input type="checkbox" id="s_decay" style="width:auto;margin-right:6px" ${fam.pet_decay_enabled ? 'checked' : ''}/>开启宠物状态随时间衰减（只有出战的宠物会掉状态）</label>
           <label class="field">假期宠物是否衰减</label>
           <label class="field"><input type="checkbox" id="s_vac" style="width:auto;margin-right:6px" ${fam.vacation_mode ? 'checked' : ''}/>勾选后，法定节假日和周末宠物都不衰减（调休补班日仍衰减）</label>
           <div class="hint">按国务院放假调休安排自动判断；普通周末与调休补班日照常衰减。</div>
@@ -2696,9 +2696,10 @@
           <span class="ps-thumb"><img class="ps-img tpl-3d" src="${psk ? suitArt(sp, stg, psk.key) + '.png' : petArt(sp, stg) + '@256.png'}" data-species="${esc(sp)}" data-stage="${stg}" alt="" draggable="false" /></span>
           <span class="ps-name">${esc(p.pet_name)}</span>
           <span class="ps-lv">Lv.${p.level}</span>
+          ${on ? '<span class="ps-rest ps-rest-on">出战中</span>' : '<span class="ps-rest">休息中</span>'}
         </button>`;
       }).join('')}</div>
-      <div class="hint" style="margin-top:10px">点一只宠物让它出战，原来的会留在这里随时换回</div>`,
+      <div class="hint" style="margin-top:10px">点一只宠物让它出战。没出战的宠物在休息，饱食、心情、清洁都不会下降。</div>`,
       actions: [{ label: '关闭', cls: 'btn-ghost' }],
     });
     $all('[data-switch]').forEach(el => el.onclick = async () => {

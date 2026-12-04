@@ -230,12 +230,36 @@ router.post('/adopt', authenticate, requireChild, asyncHandler(async (req, res) 
 }));
 
 // 切换出战
+// 规则：只有出战的宠物衰减，休息中的不衰减。
+//  - 被换下的那只：先按出战期间的时长结算一次，避免「临切换就洗掉衰减」；
+//  - 新出战的那只：把 last_calc_at 拉到当下，休息期间不给它补算。
 router.patch('/:id/active', authenticate, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
+  const uid = req.user.userId;
+  const famId = req.user.familyId;
   await withTransaction(async (conn) => {
-    await conn.execute('UPDATE user_pet SET is_active = 0 WHERE user_id = ? AND family_id = ?', [req.user.userId, req.user.familyId]);
-    const [r] = await conn.execute('UPDATE user_pet SET is_active = 1 WHERE id = ? AND user_id = ? AND family_id = ?', [id, req.user.userId, req.user.familyId]);
-    if (r.affectedRows === 0) throw { code: Err.NOTFOUND, msg: '宠物不存在' };
+    const [pets] = await conn.execute(
+      'SELECT * FROM user_pet WHERE user_id = ? AND family_id = ? FOR UPDATE', [uid, famId]);
+    const target = pets.find((p) => p.id === id);
+    if (!target) throw { code: Err.NOTFOUND, msg: '宠物不存在' };
+    if (Number(target.is_active) === 1) return;   // 已经是出战宠物，不用切
+
+    const [fam] = await conn.execute('SELECT pet_decay_enabled, vacation_mode FROM family WHERE id = ?', [famId]);
+    const decayOn = fam[0] ? fam[0].pet_decay_enabled === 1 : true;
+    const holidayOff = fam[0] ? fam[0].vacation_mode === 1 : false;
+
+    for (const p of pets) {
+      if (Number(p.is_active) !== 1) continue;
+      const st = computeDecayedState(p, Date.now(), decayOn, holidayOff);
+      await conn.execute(
+        'UPDATE user_pet SET is_active = 0, satiety = ?, mood = ?, clean = ?, last_calc_at = NOW() WHERE id = ?',
+        [st.satiety, st.mood, st.clean, p.id]
+      );
+    }
+    await conn.execute(
+      'UPDATE user_pet SET is_active = 1, last_calc_at = NOW() WHERE id = ? AND user_id = ? AND family_id = ?',
+      [id, uid, famId]
+    );
   });
   return ok(res, null, '已切换');
 }));
