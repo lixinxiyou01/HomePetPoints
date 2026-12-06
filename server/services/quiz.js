@@ -13,6 +13,11 @@ const TYPE_KEYS = ['math', 'poem', 'idiom', 'word', 'wordcraft'];
 const FILL = '____';
 const tokenMinutes = () => Number(TYPES.tokenMinutes) || 120;
 
+// 题目结构版本：题型形态变了就 +1（如英语从填空改四选一 = 2）。
+// 续答时票据里的 v 和当前不一致，说明是旧版题面，草稿直接作废重出，
+// 否则孩子会一直续到升级前那套老题目上。
+const FORMAT = 2;
+
 // ---------------- 票据（AES-256-GCM 密封） ----------------
 const KEY = crypto.createHash('sha256').update(String(TYPES.secret)).digest();
 
@@ -669,6 +674,7 @@ module.exports = {
   TYPES,
   TYPE_KEYS,
   FILL,
+  FORMAT,
   beijingDay,
   normalizeGrade,
   genMath,

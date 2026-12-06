@@ -567,6 +567,38 @@ function solve(p) {
   }
   w.close();
 
+  // 19. 题面结构变了（英语填空→四选一），升级前留下的草稿必须作废重出题，
+  //     否则孩子每次点进去都续到老题目上，看着就像「更新没生效」。
+  {
+    const mysql = require('mysql2/promise');
+    const quizSvc = require('../server/services/quiz');
+    const conf = require('../server/config');
+    const dbc = await mysql.createConnection({ ...conf.db, connectionLimit: 1 });
+    const day = quizSvc.beijingDay();
+    const freshPaper = await api('POST', '/quiz/start', { type: 'word', fresh: true }, ct);
+    const pack = quizSvc.unseal(freshPaper.data.token);
+    const legacy = quizSvc.seal({
+      j: 'legacy0001', u: login.user.id, f: login.family.id, t: 'word', d: day, g: pack.g,
+      a: new Array(10).fill('x'),
+      p: new Array(10).fill('c_t'),
+      q: new Array(10).fill({ kind: 'input', prompt: 'c_t' }),   // 没有 v，也没 options
+      pd: [], exp: Date.now() + 3600 * 1000,
+    });
+    await dbc.execute(
+      `INSERT INTO quiz_draft (family_id, user_id, type, biz_date, token, answers_json, cur, answered, total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE token = VALUES(token), answers_json = VALUES(answers_json),
+         cur = VALUES(cur), answered = VALUES(answered), total = VALUES(total)`,
+      [login.family.id, login.user.id, 'word', day, legacy, JSON.stringify(['c_t']), 1, 1, 10]
+    );
+    const again = await api('POST', '/quiz/start', { type: 'word' }, ct);
+    check('旧版题面草稿被作废（不再续答）', again.data && again.data.resumed !== true, again.data && again.data.resumed);
+    check('作废后重出的是四选一', (again.data.questions || []).every((q) => q.kind === 'choice' && q.options.length === 4),
+      (again.data.questions || []).map((q) => q.kind).slice(0, 3));
+    await dbc.execute('DELETE FROM quiz_draft WHERE user_id = ? AND type = ? AND biz_date = ?', [login.user.id, 'word', day]);
+    await dbc.end();
+  }
+
   console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

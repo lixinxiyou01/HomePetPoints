@@ -169,7 +169,8 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
     const draft = await loadDraft(req.user.userId, type, prof.day);
     if (draft) {
       const pack = quiz.unseal(draft.token, { ignoreExp: true });
-      if (pack && Number(pack.u) === req.user.userId && pack.t === type && pack.d === prof.day) {
+      if (pack && Number(pack.u) === req.user.userId && pack.t === type && pack.d === prof.day
+        && Number(pack.v) === quiz.FORMAT) {
         const questions = questionsFromPack(pack);
         const right = Array.isArray(pack.a) ? pack.a : [];
         let saved = draft.answers_json;
@@ -223,6 +224,7 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
   if (!built.total) return fail(res, Err.FAIL, '题库暂时没有题目，请联系家长');
   const token = quiz.seal({
     j: crypto.randomBytes(9).toString('base64url'),   // 本次题目唯一 id（防同题重复提交）
+    v: quiz.FORMAT,                                  // 题面结构版本（续答时校验，旧版草稿自动作废）
     u: req.user.userId,
     f: req.user.familyId,
     t: type,
