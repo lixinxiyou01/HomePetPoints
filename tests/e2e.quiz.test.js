@@ -26,7 +26,7 @@ async function api(method, p, body, token) {
   return r.json();
 }
 
-async function renderPage(token, user, family, hash, seed) {
+async function renderPage(token, user, family, hash, seed, opts = {}) {
   const errs = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Not implemented: navigation/.test(e.message)) errs.push(e.message); });
@@ -39,7 +39,11 @@ async function renderPage(token, user, family, hash, seed) {
   Object.keys(seed || {}).forEach((k) => w.localStorage.setItem(k, String(seed[k])));
   // 记录题目语音的播放调用（jsdom 不会真出声）
   const audioPlays = [];
-  w.HTMLMediaElement.prototype.play = function () { audioPlays.push(this.src); return Promise.resolve(); };
+  w.HTMLMediaElement.prototype.play = function () {
+    audioPlays.push(this.src);
+    // 模拟浏览器「页面未被点过」时拒绝自动播放
+    return opts.playReject ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve();
+  };
   w.HTMLMediaElement.prototype.pause = function () {};
   w.eval(ZODIAC);
   w.eval(APP);
@@ -395,6 +399,7 @@ function solve(p) {
   ({ w, doc, errs } = await renderPage(ct, login.user, login.family, '#/c/quiz'));
   const wordGo = doc.querySelector('.qz-go[data-qz="word"]');
   check('英语单词卡在列表上', !!wordGo);
+  let wasWrong = false;          // 首题点第一个选项，对错取决于题面，这里如实记下供后面核对
   if (wordGo) {
     wordGo.click();
     await sleep(1300);
@@ -407,6 +412,7 @@ function solve(p) {
       // 答错会弹「记住了」，关掉再手动过题；答对则动画自动过题
       const wrongModal = doc.getElementById('modal');
       if (wrongModal && !wrongModal.classList.contains('hidden')) {
+        wasWrong = true;
         const hold2 = doc.querySelector('#modal-actions .btn');
         if (hold2) hold2.click();
         await sleep(700);
@@ -440,7 +446,9 @@ function solve(p) {
     check('重开点进去直接到第 2 题', (doc.querySelector('.qz-count') || {}).textContent === '2/10', (doc.querySelector('.qz-count') || {}).textContent);
     doc.getElementById('qz_prev').click();
     await sleep(400);
-    check('第 1 题仍是已答状态', /答错了/.test((doc.querySelector('.qz-verdict') || {}).textContent || ''), (doc.querySelector('.qz-verdict') || {}).textContent);
+    const verr = (doc.querySelector('.qz-verdict') || {}).textContent || '';
+    check(`第 1 题恢复为当时的判定（${wasWrong ? '答错' : '答对'}）`,
+      wasWrong ? /答错/.test(verr) : /答对/.test(verr), verr);
     const lockedOpts = [...doc.querySelectorAll('.qz-opt')];
     check('已答的题锁定不能再改', lockedOpts.length === 4 && lockedOpts.every((b) => b.disabled),
       lockedOpts.map((b) => b.disabled));
@@ -541,6 +549,21 @@ function solve(p) {
     await sleep(1800);
     check('静音后进入题目不自动播放', audioPlays.length === 0, audioPlays);
     check('静音时仍可手动点「再听一遍」', !!doc.getElementById('qz_audio'));
+  }
+  w.close();
+
+  // 浏览器自动播放被拒（页面还没被点过）时的兜底：不报错，下一次真实点击自动补播
+  ({ w, doc, errs, audioPlays } = await renderPage(ct, login.user, login.family, '#/c/quiz', {}, { playReject: true }));
+  const idiomGo3 = doc.querySelector('.qz-go[data-qz="idiom"]');
+  if (idiomGo3) {
+    idiomGo3.click();
+    await sleep(1800);
+    const tried = audioPlays.length;
+    check('自动播放被拒时不弹错', errs.length === 0, errs);
+    check('被拒时确实尝试过播放', tried > 0, tried);
+    doc.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+    await sleep(400);
+    check('首次点击后自动补播题干', audioPlays.length > tried, audioPlays);
   }
   w.close();
 

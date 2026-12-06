@@ -2043,6 +2043,21 @@
     if (!QZ_VOICE.el) { QZ_VOICE.el = new Audio(); QZ_VOICE.el.preload = 'auto'; }
     return QZ_VOICE.el;
   }
+  // 浏览器的自动播放策略：页面还没被用户点过时 play() 会被拒（APK 里已放开该限制）。
+  // 被拒时不报错打扰孩子，记下这段语音，等下一次真实点击再补播一次。
+  function armAudioRetry() {
+    if (QZ_VOICE.retryArmed) return;
+    QZ_VOICE.retryArmed = true;
+    const evs = ['pointerdown', 'touchstart', 'keydown'];
+    const h = () => {
+      evs.forEach((e) => document.removeEventListener(e, h, true));
+      QZ_VOICE.retryArmed = false;
+      const f = QZ_VOICE.pending;
+      QZ_VOICE.pending = null;
+      if (f) setTimeout(() => playQuizAudio(f), 0);
+    };
+    evs.forEach((e) => document.addEventListener(e, h, true));
+  }
   function playQuizAudio(file) {
     if (!file || voiceMuted()) return;
     try {
@@ -2051,10 +2066,14 @@
       el.src = '/audio/quiz/' + file;
       try { el.currentTime = 0; } catch (e) {}
       const p = el.play();
-      if (p && p.catch) p.catch(() => {});     // WebView 拦截自动播放时静默，不弹错
-    } catch (e) { /* ignore */ }
+      if (p && p.catch) p.catch(() => { QZ_VOICE.pending = file; armAudioRetry(); });
+    } catch (e) {
+      QZ_VOICE.pending = file;
+      armAudioRetry();
+    }
   }
   function stopQuizAudio() {
+    QZ_VOICE.pending = null;               // 换题/静音后别把旧题的语音补播出来
     try { if (QZ_VOICE.el) QZ_VOICE.el.pause(); } catch (e) { /* ignore */ }
   }
 

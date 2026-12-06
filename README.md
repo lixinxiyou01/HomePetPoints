@@ -120,6 +120,8 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   - 服务端只下发**真实存在**的音频文件（`server/services/quizAudio.js` 的 `audioOf`），缺文件时题目不带 `audio` 字段，前端静默不播，不影响答题。
   - 题干里的空缺统一读作「什么」；英语按题目方向读单词（英文音）或中文意思（中文音）；口算不播。
   - Android WebView 不支持系统 TTS，必须走音频文件；壳里已设 `setMediaPlaybackRequiresUserGesture(false)`，否则自动播放会被拦（旧版 APK 需要重装）。
+  - **浏览器自动播放策略**：桌面/手机浏览器在页面「还没被用户点过」时会拒绝 `play()`（刷新或深链直接落在答题页）。被拒时不报错，改为记下这段语音，等下一次 `pointerdown/touchstart/keydown` 补播一次；正常从登录→列表→答题的路径里页面早有用户激活，不受影响。
+  - `/audio/` 下的文件是内容哈希命名、永不变化，`server/app.js` 对它单独下发 `Cache-Control: public, max-age=31536000, immutable`，重播零往返；其余静态资源仍是协商缓存。
 - **答案不下发**：题干 + 正确答案一起用 AES-256-GCM 密封进票据（`server/services/quiz.js` 的 `seal/unseal`），客户端只拿密文，判分全在服务端；票据绑定 userId、题型、自然日，120 分钟过期。
 - **答题进度会保存**（2026-11-26）：每答一题往 `quiz_draft` 写一次（孩子+题型+自然日唯一，存题面票据 + 已填答案 + 当前题号），
   中途退出后重进 App、甚至换了设备，点「继续 3/10」接的还是同一张卷子（题目、选项、已答判定都不变）。

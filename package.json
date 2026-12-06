@@ -19,5 +19,9 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.11.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "sharp": "^0.35.6"
   }
 }
