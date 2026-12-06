@@ -505,12 +505,27 @@ router.post('/help', authenticate, asyncHandler(async (req, res) => {
   if (Number(pack.u) !== req.user.userId) return fail(res, Err.FORBIDDEN, '票据不属于当前账号');
   const type = String(pack.t || '');
   if (!keys.includes(type)) return fail(res, Err.BAD, '题型不合法');
-  if (type === 'math' || type === 'word') return fail(res, Err.BAD, '这道题没有讲解');
+  if (type === 'math') return fail(res, Err.BAD, '这道题没有讲解');
   const answers = Array.isArray(pack.a) ? pack.a : [];
   const qs = Array.isArray(pack.q) ? pack.q : (Array.isArray(pack.p) ? pack.p.map((p) => ({ prompt: p })) : []);
   const idx = Number(body.idx);
   if (!Number.isInteger(idx) || idx < 0 || idx >= answers.length) return fail(res, Err.BAD, '题号不合法');
   const prompt = (qs[idx] || {}).prompt || '';
+  // 英语单词四选一：按答案里有没有中文判断方向，直接把词义讲清楚
+  if (type === 'word') {
+    const ans = String(answers[idx] || '');
+    const isZh = /[\u4e00-\u9fa5]/.test(ans);
+    return ok(res, {
+      idx,
+      type,
+      answer: ans,
+      title: '',
+      author: '',
+      explain: isZh
+        ? `${prompt} 的意思是「${ans}」`
+        : `「${prompt}」对应的英语单词是 ${ans}`,
+    });
+  }
   // 识字组词：题干就是挖空词语，直接还原成完整词语 + 释义
   if (type === 'wordcraft') {
     const word = String(prompt || '').replace('（ ）', String(answers[idx] || ''));

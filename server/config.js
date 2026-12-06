@@ -35,8 +35,8 @@ const config = {
     math: { name: '口算', total: 10, pass: 9, score: 5, mode: 'input' },
     poem: { name: '古诗接句', total: 10, pass: 9, score: 5, mode: 'choice' },
     idiom: { name: '成语', total: 10, pass: 9, score: 5, mode: 'choice' },
-    // 英语单词填空：按孩子年级出的单词卷，10 题答对 9 题（90%）得 5 分
-    word: { name: '英语单词', total: 10, pass: 9, score: 5, mode: 'input' },
+    // 英语单词四选一：奇数题看英语选中文，偶数题看中文选英语（按孩子年级出词）
+    word: { name: '英语单词', total: 10, pass: 9, score: 5, mode: 'choice' },
     // 识字组词：给词语挖掉一个字，从 4 个同音/形近字里选出正确的（按年级出题）
     wordcraft: { name: '识字组词', total: 10, pass: 9, score: 5, mode: 'choice' },
     tokenMinutes: 120,          // 题目票据有效期（够孩子慢慢做完）

@@ -118,14 +118,25 @@ function solve(p) {
   check('成语释义已遮掉答案字', idiomAns.length > 0 && !idiomNotes[0].includes(idiomAns), [idiomNotes[0], idiomAns]);
   check('口算题没有释义', s1.data.questions.every((q) => !q.note), s1.data.questions[0]);
 
-  // 3.2 英语单词填空：10 题、按年级取词、题干带中文释义与挖空单词、答案不下发
+  // 3.2 英语单词四选一：10 题、两个方向交替、4 个不重复选项、答案不下发、可讲解
   const s1w = await api('POST', '/quiz/start', { type: 'word' }, ct);
   check('英语单词 10 题', s1w.code === 0 && s1w.data.questions.length === 10, s1w.code);
-  check('英语单词为填空作答', s1w.data.questions.every((q) => q.kind === 'input'), s1w.data.questions[0]);
-  check('英语单词题干带释义与挖空', s1w.data.questions.every((q) => /（[A-Za-z_]+）$/.test(q.prompt) && q.prompt.includes('_')), s1w.data.questions.map((q) => q.prompt));
-  check('英语单词不重复', new Set(s1w.data.questions.map((q) => q.prompt)).size === 10, s1w.data.questions.map((q) => q.prompt));
-  check('英语单词答案不下发', s1w.data.questions.every((q) => q.answer === undefined), s1w.data.questions[0]);
-  check('英语单词无「不会」讲解', (await api('POST', '/quiz/help', { token: s1w.data.token, idx: 0 }, ct)).code !== 0);
+  check('英语单词为四选一', s1w.data.questions.every((q) => q.kind === 'choice' && (q.options || []).length === 4), s1w.data.questions[0]);
+  const isEn = (t) => /^[A-Za-z]/.test(String(t || ''));
+  const isZh = (t) => /[\u4e00-\u9fa5]/.test(String(t || ''));
+  const qsW = s1w.data.questions;
+  const en2zh = qsW.filter((q) => isEn(q.prompt));
+  check('看词选意思 / 看意思选词各 5 题', en2zh.length === 5, qsW.map((q) => q.prompt));
+  check('看词选意思：选项都是中文', en2zh.every((q) => q.options.every(isZh)), en2zh.map((q) => q.options));
+  check('看意思选词：选项都是英文', qsW.filter((q) => !isEn(q.prompt)).every((q) => q.options.every(isEn)), qsW.map((q) => q.options));
+  check('每题 4 个互不相同的选项',
+    qsW.every((q) => new Set(q.options.map((o) => String(o).trim().toLowerCase())).size === 4),
+    qsW.map((q) => q.options));
+  check('英语单词题干不重复', new Set(qsW.map((q) => q.prompt)).size === 10, qsW.map((q) => q.prompt));
+  check('英语单词答案不下发', qsW.every((q) => q.answer === undefined), qsW[0]);
+  const helpW = await api('POST', '/quiz/help', { token: s1w.data.token, idx: 0 }, ct);
+  check('英语单词点「不会」给讲解',
+    helpW.code === 0 && /(的意思是|对应的英语单词)/.test(helpW.data.explain || ''), helpW);
 
   // 3.3 识字组词：10 题、四选一、题干挖空、释义遮答案、可讲解
   const s1x = await api('POST', '/quiz/start', { type: 'wordcraft' }, ct);
@@ -383,17 +394,22 @@ function solve(p) {
   if (wordGo) {
     wordGo.click();
     await sleep(1300);
-    const w1 = doc.getElementById('qz_in');
-    check('进入英语单词卷', !!w1);
-    if (w1) {
-      w1.value = 'zzzznotaword';
-      w1.dispatchEvent(new w.Event('input', { bubbles: true }));
-      doc.getElementById('qz_next').click();
-      await sleep(800);
-      check('单词答错弹窗打开', !doc.getElementById('modal').classList.contains('hidden'));
-      const hold2 = doc.querySelector('#modal-actions .btn');
-      if (hold2) hold2.click();
-      await sleep(800);
+    const wOpts = doc.querySelectorAll('.qz-opt');
+    check('进入英语单词卷（四选一）', wOpts.length === 4, wOpts.length);
+    check('没有输入框', !doc.getElementById('qz_in'));
+    if (wOpts.length === 4) {
+      wOpts[0].click();
+      await sleep(900);
+      // 答错会弹「记住了」，关掉再手动过题；答对则动画自动过题
+      const wrongModal = doc.getElementById('modal');
+      if (wrongModal && !wrongModal.classList.contains('hidden')) {
+        const hold2 = doc.querySelector('#modal-actions .btn');
+        if (hold2) hold2.click();
+        await sleep(700);
+        const nx = doc.getElementById('qz_next');
+        if (nx) nx.click();
+        await sleep(700);
+      }
       check('单词进到第 2 题', (doc.querySelector('.qz-count') || {}).textContent === '2/10', (doc.querySelector('.qz-count') || {}).textContent);
       // 中途退出（进度已在每答一题时保存）
       doc.querySelector('#qz_exit').click();
@@ -421,7 +437,9 @@ function solve(p) {
     doc.getElementById('qz_prev').click();
     await sleep(400);
     check('第 1 题仍是已答状态', /答错了/.test((doc.querySelector('.qz-verdict') || {}).textContent || ''), (doc.querySelector('.qz-verdict') || {}).textContent);
-    check('已答的题锁定不能再改', !!doc.getElementById('qz_in') && doc.getElementById('qz_in').readOnly, doc.getElementById('qz_in') && doc.getElementById('qz_in').readOnly);
+    const lockedOpts = [...doc.querySelectorAll('.qz-opt')];
+    check('已答的题锁定不能再改', lockedOpts.length === 4 && lockedOpts.every((b) => b.disabled),
+      lockedOpts.map((b) => b.disabled));
     // 换一批题：丢掉旧进度，从第 1 题重新出
     doc.querySelector('#qz_exit').click();
     await sleep(300);

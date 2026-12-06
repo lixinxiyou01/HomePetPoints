@@ -354,9 +354,10 @@ async function pickIdiom(n) {
   return rows;
 }
 
-// ---------------- 英语单词填空 ----------------
+// ---------------- 英语单词（四选一） ----------------
 // 单词库 quiz_word 按年级（1~6）分好。取词顺序：本年级 → 不高于本年级 → 全库，
 // 保证低年级词量不足时也能凑满一张卷子，同时不会给一年级出六年级的词。
+// 题型两种方向交替：看英语单词选中文意思（en2zh）、看中文意思选英语单词（zh2en）。
 async function wordRows(grade, want) {
   const g = normalizeGrade(grade);
   let best = [];
@@ -372,30 +373,6 @@ async function wordRows(grade, want) {
     if (rows.length >= want) return rows;
   }
   return best;
-}
-
-// 挖空：保留首字母，随机挖掉 1~2 个字母（短词只挖 1 个），且不出现连续下划线
-//（前端会把连续两个下划线渲染成一个填空框，单词题里那样会看不懂）
-function maskWord(word) {
-  const chars = [...String(word || '')];
-  const L = chars.length;
-  if (L <= 1) return '_';
-  if (L === 2) return chars[0] + '_';
-  const idx = [];
-  for (let i = 1; i < L; i++) idx.push(i);
-  for (let i = idx.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [idx[i], idx[j]] = [idx[j], idx[i]];
-  }
-  const want = L <= 4 ? 1 : (Math.random() < 0.5 ? 1 : 2);
-  const hidden = new Set();
-  for (const i of idx) {
-    if (hidden.size >= want) break;
-    if (hidden.has(i - 1) || hidden.has(i + 1)) continue;
-    hidden.add(i);
-  }
-  if (!hidden.size) hidden.add(L - 1);
-  return chars.map((c, i) => (hidden.has(i) ? '_' : c)).join('');
 }
 
 // ---------------- 识字组词 ----------------
@@ -476,10 +453,28 @@ async function buildQuiz(type, grade, reuse) {
     if (items.length >= want) break;
     const prompt = String(w.prompt || '').trim();
     if (!prompt || used.has(normKey(prompt))) continue;
-    if (type === 'math' || type === 'word') {
+    if (type === 'math') {
       items.push({ prompt, answer: String(w.answer), kind: 'input', retest: true });
+    } else if (type === 'word') {
+      // 英语错题有两种形态：新版四选一（存了 options）按选择题复测；
+      // 旧版填空题没有 options，保持输入题复测，不让孩子已有的错题作废。
+      const wOpts = parseOptions(w.options_json);
+      if (wOpts.length >= 2) {
+        items.push({
+          prompt,
+          answer: String(w.answer),
+          kind: 'choice',
+          options: shuffle(wOpts),
+          hint: '',
+          note: '',
+          refId: w.ref_id || 0,
+          retest: true,
+        });
+      } else {
+        items.push({ prompt, answer: String(w.answer), kind: 'input', retest: true });
+      }
       // 单词复测占用了这个词，新题里就不再重复考同一个单词
-      if (type === 'word') used.add('word:' + normKey(w.answer));
+      used.add('word:' + normKey(w.answer));
     } else {
       const opts = parseOptions(w.options_json);
       if (opts.length < 2) continue;                 // 老数据缺选项就不复测，避免出废题
@@ -530,19 +525,49 @@ async function buildQuiz(type, grade, reuse) {
       });
     }
   } else if (type === 'word') {
-    const rows = await wordRows(g, want);
+    // 英语单词四选一：奇偶题交替两个方向，保证一张卷两个方向都有
+    //   en2zh：题干是英语单词，选项是中文意思
+    //   zh2en：题干是中文意思，选项是英语单词
+    const rows = await wordRows(g, want * 4);
     for (const r of shuffle(rows)) {
       if (items.length >= want) break;
-      const wk = 'word:' + normKey(r.word);
-      if (used.has(wk)) continue;              // 同一张卷子不重复考同一个单词
-      used.add(wk);
+      const word = String(r.word || '').trim();
       const meaning = String(r.meaning || '').trim();
-      if (!meaning) continue;
-      const prompt = `${meaning}（${maskWord(r.word)}）`;
-      const pk = 'p:' + normKey(prompt);
-      if (used.has(pk)) continue;
-      used.add(pk);
-      items.push({ prompt, answer: String(r.word), kind: 'input', refId: r.id });
+      if (!word || !meaning) continue;
+      const wk = 'word:' + normKey(word);
+      // 同一张卷不考同一个词，也不让两个词共用同一条中文意思（避免同义选项）
+      if (used.has(wk) || used.has('m:' + normKey(meaning))) continue;
+
+      const dir = items.length % 2 === 0 ? 'en2zh' : 'zh2en';
+      const answer = dir === 'en2zh' ? meaning : word;
+      const seen = new Set([normKey(answer)]);
+      const opts = [];
+      for (const x of shuffle(rows)) {
+        if (opts.length >= 3) break;
+        if (Number(x.id) === Number(r.id)) continue;
+        const val = String((dir === 'en2zh' ? x.meaning : x.word) || '').trim();
+        const k = normKey(val);
+        if (!k || seen.has(k)) continue;
+        // 干扰项去重：英文挡同根变形（play/player），中文挡互相包含（苹果/苹果树）
+        if (dir === 'zh2en'
+          ? [...seen].some((s) => s && (k.startsWith(s) || s.startsWith(k)))
+          : [...seen].some((s) => s && (k.includes(s) || s.includes(k)))) continue;
+        seen.add(k);
+        opts.push(val);
+      }
+      if (opts.length < 3) continue;               // 凑不满四选一就不出这题
+
+      used.add(wk);
+      used.add('m:' + normKey(meaning));
+      items.push({
+        prompt: dir === 'en2zh' ? word : meaning,
+        answer,
+        kind: 'choice',
+        options: shuffle([answer, ...opts]),
+        hint: '',
+        note: '',
+        refId: r.id,
+      });
     }
   } else if (type === 'idiom') {
     const rows = await pickIdiom(want * 3);

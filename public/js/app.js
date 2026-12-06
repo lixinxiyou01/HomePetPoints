@@ -2026,7 +2026,7 @@
     math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
     poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
     idiom: { icon: '🀄', sub: '成语填字，选出缺的那个字' },
-    word: { icon: '🔤', sub: '看中文写英语单词，把空缺的字母补全' },
+    word: { icon: '🔤', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
     wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
   };
   let qzRun = null;
@@ -2372,7 +2372,11 @@
           <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}</div>
           <div class="qz-q">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
           ${!isInput && q.note ? `<div class="qz-note"><span class="qz-note-k">释义</span>${esc(q.note)}</div>` : ''}
-          ${r.type === 'word' ? '<div class="qz-note"><span class="qz-note-k">提示</span>把括号里空缺的字母补全，写出完整单词</div>' : ''}
+          ${r.type === 'word'
+            ? (isInput
+              ? '<div class="qz-note"><span class="qz-note-k">提示</span>把括号里空缺的字母补全，写出完整单词</div>'
+              : '<div class="qz-note"><span class="qz-note-k">提示</span>看英语单词选中文意思，或看中文意思选英语单词</div>')
+            : ''}
           ${isInput
             ? `<div class="qz-input-wrap"><input id="qz_in" class="qz-input" inputmode="${r.type === 'word' ? 'text' : 'decimal'}"
                  autocomplete="off" autocapitalize="off" spellcheck="false"
