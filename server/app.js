@@ -28,6 +28,11 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
   etag: true,
   lastModified: true,
   setHeaders(res, filePath) {
+    // 答题语音文件名是内容哈希（sha1(语种|文本)），永不变化 → 长缓存，重播零往返、首播不等待
+    if (/[\\/]audio[\\/]/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      return;
+    }
     res.setHeader('Cache-Control', /\.html?$/i.test(filePath) ? 'no-store, must-revalidate' : 'no-cache, must-revalidate');
   },
 }));
