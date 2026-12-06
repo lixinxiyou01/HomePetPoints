@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const pool = require('../db');
 const config = require('../config');
+const { audioOf } = require('./quizAudio');
 
 const TYPES = config.quiz;
 const TYPE_KEYS = ['math', 'poem', 'idiom', 'word', 'wordcraft'];
@@ -490,6 +491,11 @@ async function buildQuiz(type, grade, reuse) {
       });
       if (w.hint) usedHints.add(normKey(w.hint));
     }
+    // 复测题同样带语音：题干是英文就用英文音，中文题干用中文音（口算不播）
+    if (type !== 'math') {
+      const last = items[items.length - 1];
+      if (last) last.speak = { text: prompt, lang: /^[A-Za-z]/.test(prompt) ? 'en' : 'zh' };
+    }
     used.add(normKey(prompt));
   }
 
@@ -522,6 +528,7 @@ async function buildQuiz(type, grade, reuse) {
         hint,
         note: poemNote(row.note, q.answer),
         refId: row.id,
+        speak: { text: q.prompt, lang: 'zh' },
       });
     }
   } else if (type === 'word') {
@@ -567,6 +574,7 @@ async function buildQuiz(type, grade, reuse) {
         hint: '',
         note: '',
         refId: r.id,
+        speak: dir === 'en2zh' ? { text: word, lang: 'en' } : { text: meaning, lang: 'zh' },
       });
     }
   } else if (type === 'idiom') {
@@ -585,6 +593,7 @@ async function buildQuiz(type, grade, reuse) {
         hint: '',
         note: idiomNote(r.explain, r.answer),
         refId: r.id,
+        speak: { text: r.prompt, lang: 'zh' },
       });
     }
   } else if (type === 'wordcraft') {
@@ -613,12 +622,18 @@ async function buildQuiz(type, grade, reuse) {
         hint: '',
         note: craftNote(r.meaning, ans),
         refId: r.id,
+        speak: { text: prompt, lang: 'zh' },
       });
     }
   }
 
   const questions = items.map((it, i) => {
     const q = { idx: i, kind: it.kind, prompt: it.prompt };
+    // 题目语音：只下发预生成过的音频文件，没有就静默不播
+    if (it.speak) {
+      const audio = audioOf(it.speak.text, it.speak.lang);
+      if (audio) q.audio = audio;
+    }
     if (it.kind === 'choice') {
       q.options = it.options || [];
       q.hint = it.hint || '';

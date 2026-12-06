@@ -47,6 +47,9 @@ async function renderPage(token, user, family, hash) {
   const w = dom.window;
   w.fetch = (u, o) => fetch(u.startsWith('http') ? u : BASE + u, o);
   w.localStorage.setItem('hpp_store', JSON.stringify({ token, user, family }));
+  // jsdom 不实现音频播放，答题语音会调用 play/pause，这里给个空实现
+  w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  w.HTMLMediaElement.prototype.pause = () => {};
   w.eval(ZODIAC);
   w.eval(APP);
   await sleep(1400);

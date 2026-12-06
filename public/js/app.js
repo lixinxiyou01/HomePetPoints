@@ -2029,6 +2029,35 @@
     word: { icon: '🔤', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
     wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
   };
+  // ---------------- 答题语音 ----------------
+  // 音频由服务端预生成（/audio/quiz/*.mp3），Android WebView 不支持系统 TTS，只能走文件。
+  // 进入题目自动播一次，「🔊 再听一遍」可重播，顶部喇叭开关存 localStorage。
+  const QZ_VOICE = { el: null };
+  function voiceMuted() {
+    try { return localStorage.getItem('hpp_quiz_voice') === '0'; } catch (e) { return false; }
+  }
+  function setVoiceMuted(v) {
+    try { localStorage.setItem('hpp_quiz_voice', v ? '0' : '1'); } catch (e) {}
+  }
+  function qzAudioEl() {
+    if (!QZ_VOICE.el) { QZ_VOICE.el = new Audio(); QZ_VOICE.el.preload = 'auto'; }
+    return QZ_VOICE.el;
+  }
+  function playQuizAudio(file) {
+    if (!file || voiceMuted()) return;
+    try {
+      const el = qzAudioEl();
+      el.pause();
+      el.src = '/audio/quiz/' + file;
+      try { el.currentTime = 0; } catch (e) {}
+      const p = el.play();
+      if (p && p.catch) p.catch(() => {});     // WebView 拦截自动播放时静默，不弹错
+    } catch (e) { /* ignore */ }
+  }
+  function stopQuizAudio() {
+    try { if (QZ_VOICE.el) QZ_VOICE.el.pause(); } catch (e) { /* ignore */ }
+  }
+
   let qzRun = null;
 
   function qzBlank(prompt) {
@@ -2325,6 +2354,7 @@
       helped,                   // 按过「不会」的题号
       helpInfo,                 // 题号 -> 讲解数据（重绘时显示正确答案）
       checked,                  // 题号 -> {ok, answer}：本题已判分（锁住，避免反复改答案）
+      audioPlayed: new Set(),   // 已经自动播过语音的题号（同一题不重复播）
       cur: d.resumed ? Math.min(Number(d.cur) || 0, Math.max(0, qs.length - 1)) : 0,
       resumed: !!d.resumed,
       submitting: false,
@@ -2350,6 +2380,7 @@
   function drawQuizPlay(box) {
     const r = qzRun;
     if (!r) { childQuiz(box); return; }
+    stopQuizAudio();                       // 换题先把上一题的语音停掉
     const q = r.questions[r.cur];
     const curAns = r.answers[r.cur] || '';
     const pct = Math.round((r.cur / r.total) * 100);
@@ -2366,10 +2397,11 @@
         <div class="qz-top">
           <button class="qz-x" id="qz_exit" aria-label="退出">✕</button>
           <div class="qz-bar"><span style="width:${pct}%"></span></div>
+          <button class="qz-voice" id="qz_voice" aria-label="题目语音" title="题目语音开关">${voiceMuted() ? '🔇' : '🔊'}</button>
           <div class="qz-count"><b>${r.cur + 1}</b>/${r.total}</div>
         </div>
         <div class="qz-body">
-          <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}</div>
+          <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}${q.audio ? '<button class="qz-replay" id="qz_audio">🔊 再听一遍</button>' : ''}</div>
           <div class="qz-q">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
           ${!isInput && q.note ? `<div class="qz-note"><span class="qz-note-k">释义</span>${esc(q.note)}</div>` : ''}
           ${r.type === 'word'
@@ -2418,6 +2450,24 @@
     if (next) next.onclick = () => nextStep();
     const hb = document.getElementById('qz_help');
     if (hb) hb.onclick = () => qzAskHelp(box);
+    const vbtn = document.getElementById('qz_voice');
+    if (vbtn) vbtn.onclick = () => {
+      setVoiceMuted(!voiceMuted());
+      if (voiceMuted()) stopQuizAudio();
+      vbtn.textContent = voiceMuted() ? '🔇' : '🔊';
+      toast(voiceMuted() ? '已关闭题目语音' : '已开启题目语音');
+    };
+    const abtn = document.getElementById('qz_audio');
+    if (abtn) abtn.onclick = () => playQuizAudio(q.audio);
+    // 进入题目自动播一次（延迟到入场动画之后；切走了就不再播）
+    if (q.audio && !r.audioPlayed.has(r.cur)) {
+      r.audioPlayed.add(r.cur);
+      const at = r.cur;
+      setTimeout(() => {
+        if (qzRun !== r || r.cur !== at) return;
+        playQuizAudio(q.audio);
+      }, 420);
+    }
     const exit = document.getElementById('qz_exit');
     if (exit) exit.onclick = () => {
       saveQuizProgress();                 // 退出前再存一次，答到哪儿都记得住

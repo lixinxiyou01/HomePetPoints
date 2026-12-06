@@ -37,10 +37,14 @@ async function renderPage(token, user, family, hash, seed) {
   w.localStorage.setItem('hpp_store', JSON.stringify({ token, user, family }));
   // 额外种一些 localStorage（如答题提醒的冷却时间戳）
   Object.keys(seed || {}).forEach((k) => w.localStorage.setItem(k, String(seed[k])));
+  // 记录题目语音的播放调用（jsdom 不会真出声）
+  const audioPlays = [];
+  w.HTMLMediaElement.prototype.play = function () { audioPlays.push(this.src); return Promise.resolve(); };
+  w.HTMLMediaElement.prototype.pause = function () {};
   w.eval(ZODIAC);
   w.eval(APP);
   await sleep(1400);
-  return { w, doc: w.document, errs };
+  return { w, doc: w.document, errs, audioPlays };
 }
 
 // 口算题在客户端可算：用于构造满分
@@ -399,7 +403,7 @@ function solve(p) {
     check('没有输入框', !doc.getElementById('qz_in'));
     if (wOpts.length === 4) {
       wOpts[0].click();
-      await sleep(900);
+      await sleep(1500);          // 答对要走完 1.1s 的答对动画才会自动跳题
       // 答错会弹「记住了」，关掉再手动过题；答对则动画自动过题
       const wrongModal = doc.getElementById('modal');
       if (wrongModal && !wrongModal.classList.contains('hidden')) {
@@ -493,6 +497,51 @@ function solve(p) {
   }));
   await sleep(900);
   check('超过冷却期会重新提醒', !!doc.querySelector('.qn-overlay'), 'no .qn-overlay');
+  w.close();
+
+  // 18. 题目语音：四类题都带音频、进入自动播放、静音开关生效
+  for (const t of ['poem', 'idiom', 'word', 'wordcraft']) {
+    const st = await api('POST', '/quiz/start', { type: t, fresh: true }, ct);
+    const qs = (st.data && st.data.questions) || [];
+    check(`${t} 题目都带语音`, qs.length === 10 && qs.every((q) => !!q.audio), qs.map((q) => q.audio).slice(0, 3));
+    const f = qs[0] && qs[0].audio;
+    if (f) {
+      const resp = await fetch(BASE + '/audio/quiz/' + f);
+      check(`${t} 音频文件可访问`, resp.status === 200 && /audio/.test(resp.headers.get('content-type') || ''), resp.status);
+    }
+  }
+  const mathSt = await api('POST', '/quiz/start', { type: 'math', fresh: true }, ct);
+  check('口算题不播语音', (mathSt.data.questions || []).every((q) => !q.audio));
+
+  ({ w, doc, errs, audioPlays } = await renderPage(ct, login.user, login.family, '#/c/quiz'));
+  const idiomGo = doc.querySelector('.qz-go[data-qz="idiom"]');
+  check('成语卡在列表上', !!idiomGo);
+  if (idiomGo) {
+    idiomGo.click();
+    await sleep(1800);
+    check('进入题目自动播放语音', audioPlays.length > 0 && /\/audio\/quiz\//.test(audioPlays[0]), audioPlays);
+    check('题头有「再听一遍」', !!doc.getElementById('qz_audio'));
+    check('顶部有语音开关', !!doc.getElementById('qz_voice'));
+    const vbtn = doc.getElementById('qz_voice');
+    if (vbtn) {
+      vbtn.click();
+      await sleep(150);
+      check('点开关后图标变静音', vbtn.textContent === '🔇', vbtn.textContent);
+      check('开关状态写进 localStorage', w.localStorage.getItem('hpp_quiz_voice') === '0');
+    }
+  }
+  check('语音流程无脚本错误', errs.length === 0, errs);
+  w.close();
+
+  // 静音状态下重进：不自动播
+  ({ w, doc, errs, audioPlays } = await renderPage(ct, login.user, login.family, '#/c/quiz', { hpp_quiz_voice: '0' }));
+  const idiomGo2 = doc.querySelector('.qz-go[data-qz="idiom"]');
+  if (idiomGo2) {
+    idiomGo2.click();
+    await sleep(1800);
+    check('静音后进入题目不自动播放', audioPlays.length === 0, audioPlays);
+    check('静音时仍可手动点「再听一遍」', !!doc.getElementById('qz_audio'));
+  }
   w.close();
 
   console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);

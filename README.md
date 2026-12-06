@@ -115,6 +115,11 @@ NODE_PATH="$HOME/.workbuddy/binaries/node/workspace/node_modules" \
   | 英语单词 `word` | 10 | 9 | 5 分 | 按 `user.grade` 从 `quiz_word`（611 词，1~6 年级各 100 词以上，依据人教版 PEP 常用词分组）抽词，**四选一、两个方向交替**：奇数题「看英语单词选中文意思」，偶数题「看中文意思选英语单词」；干扰项按同批词随机选，英文挡同根变形（play/player）、中文挡互相包含（苹果/苹果树），判分不区分大小写 |
   | 识字组词 `wordcraft` | 10 | 9 | 5 分 | 按 `user.grade` 从 `quiz_wordcraft`（360 题，1~6 年级各 60 题）抽词：词语挖掉一个字、四选一，如「花（ ）」→ 园；干扰项是同音/形近字，人工校对确保只有正确答案能组成该词 |
 
+- **题目语音**（古诗 / 成语 / 识字组词 / 英语单词）：进入题目自动播报题干，题头「🔊 再听一遍」可重播，顶部喇叭按钮可整体关闭（存 `localStorage: hpp_quiz_voice`）。
+  - 音频在**构建期**用 edge-tts 预生成到 `public/audio/quiz/`（`node tools/gen-quiz-tts.js` 枚举文本 → `python tools/gen-quiz-tts.py` 合成并压到 16kHz/16kbps），文件名 = `sha1(语言|文本)` 前 16 位 + 语言。
+  - 服务端只下发**真实存在**的音频文件（`server/services/quizAudio.js` 的 `audioOf`），缺文件时题目不带 `audio` 字段，前端静默不播，不影响答题。
+  - 题干里的空缺统一读作「什么」；英语按题目方向读单词（英文音）或中文意思（中文音）；口算不播。
+  - Android WebView 不支持系统 TTS，必须走音频文件；壳里已设 `setMediaPlaybackRequiresUserGesture(false)`，否则自动播放会被拦（旧版 APK 需要重装）。
 - **答案不下发**：题干 + 正确答案一起用 AES-256-GCM 密封进票据（`server/services/quiz.js` 的 `seal/unseal`），客户端只拿密文，判分全在服务端；票据绑定 userId、题型、自然日，120 分钟过期。
 - **答题进度会保存**（2026-11-26）：每答一题往 `quiz_draft` 写一次（孩子+题型+自然日唯一，存题面票据 + 已填答案 + 当前题号），
   中途退出后重进 App、甚至换了设备，点「继续 3/10」接的还是同一张卷子（题目、选项、已答判定都不变）。
