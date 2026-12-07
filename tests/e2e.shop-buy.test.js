@@ -184,6 +184,22 @@ async function api(method, p, body, token) {
     check('弹窗标题为宠物名', !!hitOwn && mt === hitOwn.name, mt + ' vs ' + (hitOwn && hitOwn.name));
     check('弹窗含宠物描述', !!hitOwn && !!hitOwn.description && mb.includes(hitOwn.description), mb.slice(0, 60));
     check('详情弹窗显示品级文字', /普通|稀有|传说/.test(mb), mb.slice(0, 60));
+    // 三阶段外观预览：三个阶段按钮 + 默认显示幼年大图 + 点击切换大图
+    const stageTabs = Array.from(doc.querySelectorAll('.tpl-stage-tab'));
+    const bigImg = doc.querySelector('.tpl-stage-img');
+    check('详情里有三阶段外观预览', !!bigImg && stageTabs.length === 3, 'tabs=' + stageTabs.length + ' img=' + !!bigImg);
+    check('阶段按钮依次为幼年/少年/成年', stageTabs.map((t) => t.querySelector('b').textContent).join(',') === '幼年,少年,成年', stageTabs.map((t) => t.querySelector('b').textContent).join(','));
+    check('默认高亮幼年并显示幼年大图', !!bigImg && stageTabs[0].classList.contains('on') && !/-3\.png$/.test(bigImg.getAttribute('src')), bigImg && bigImg.getAttribute('src'));
+    const firstSrc = bigImg ? bigImg.getAttribute('src') : '';
+    check('幼年大图用的是 640 原图而非缩略', !!firstSrc && !/@256/.test(firstSrc) && !/-3\.png$/.test(firstSrc), firstSrc);
+    if (stageTabs[2]) {
+      stageTabs[2].click();
+      await sleep(200);
+      const thirdSrc = bigImg.getAttribute('src');
+      check('点成年换成成年立绘', /-3\.png$/.test(thirdSrc) && thirdSrc !== firstSrc, thirdSrc);
+      check('成年按钮变成选中态', stageTabs[2].classList.contains('on') && !stageTabs[0].classList.contains('on'));
+    }
+    check('阶段按钮带等级区间', /Lv\.\d/.test(stageTabs.map((t) => t.textContent).join(' ')), stageTabs.map((t) => t.textContent).join(' | '));
     const acts = Array.from(doc.querySelectorAll('#modal-actions .btn')).map((b) => b.textContent);
     check('已拥有时只有「关闭」按钮', acts.length === 1 && acts[0] === '关闭', JSON.stringify(acts));
     await closeDetail();

@@ -3417,7 +3417,7 @@
       $all('[data-adopt]').forEach(b => b.onclick = () => {
         openAdoptConfirm(Number(b.dataset.adopt), b.dataset.name || '宠物', Number(b.dataset.price || 0));
       });
-      // 点宠物图片 → 展示介绍；未拥有的可直接领养
+      // 点宠物图片 → 详情（含三阶段外观预览）；未拥有的可直接领养
       $all('#tpl_list [data-info]').forEach(img => img.onclick = () => {
         const t = tpls.find(x => x.id === Number(img.dataset.info));
         if (!t) return;
@@ -3425,11 +3425,33 @@
         const own = owned.has(t.id);
         const priceText = t.price === 0 ? '免费' : t.price + ' 分';
         const canAfford = balance >= t.price;
+        // 三阶段预览：接口给了等级区间就用真实值，否则退回通用文案
+        const stg = (t.stages && t.stages.length ? t.stages : [
+          { stage: 1, levelMin: 1, levelMax: 4 },
+          { stage: 2, levelMin: 5, levelMax: 9 },
+          { stage: 3, levelMin: 10, levelMax: 10 },
+        ]);
+        const STAGE_CN = { 1: '幼年', 2: '少年', 3: '成年' };
+        const levelText = (s) => (Number(s.levelMin) === Number(s.levelMax) ? `Lv.${s.levelMin}` : `Lv.${s.levelMin}-${s.levelMax}`);
+        const stageHtml = `
+            <div class="tpl-stage">
+              <div class="tpl-stage-main">
+                <img class="tpl-stage-img" src="${petArt(t.species, 1)}.png" alt="${esc(t.name)} 幼年" draggable="false" />
+              </div>
+              <div class="tpl-stage-tabs">
+                ${stg.map((s, i) => `
+                  <button type="button" class="tpl-stage-tab${i === 0 ? ' on' : ''}" data-stage="${s.stage}" data-species="${esc(t.species)}" data-name="${esc(t.name)}">
+                    <img src="${petArt(t.species, s.stage)}@256.png" alt="" draggable="false" />
+                    <b>${STAGE_CN[s.stage] || ('阶段' + s.stage)}</b>
+                    <span>${levelText(s)}</span>
+                  </button>`).join('')}
+              </div>
+            </div>`;
         modal({
           title: esc(t.name),
           body: `
             <div class="tpl-detail">
-              <img class="tpl-detail-img" src="${petArt(t.species, 1)}@256.png" alt="${esc(t.name)}" draggable="false" />
+              ${stageHtml}
               <div class="tpl-detail-desc">${esc(t.description || '这只小可爱还没有介绍～')}</div>
               <div class="tpl-detail-meta">
                 <span class="tag ${rar.cls}">${rar.text}</span>
@@ -3449,6 +3471,19 @@
                   onClick: () => { if (canAfford) openAdoptConfirm(t.id, t.name, t.price); else formError('余额不足，攒够 ' + (t.price - balance) + ' 分再来吧'); },
                 },
               ],
+        });
+        // 切换阶段：只换大图，不重建弹窗
+        const bigImg = document.querySelector('.tpl-stage-img');
+        $all('.tpl-stage-tab').forEach(tab => {
+          tab.onclick = () => {
+            $all('.tpl-stage-tab').forEach(x => x.classList.remove('on'));
+            tab.classList.add('on');
+            const s = Number(tab.dataset.stage);
+            if (bigImg) {
+              bigImg.src = petArt(tab.dataset.species, s) + '.png';
+              bigImg.alt = (tab.dataset.name || '') + ' ' + (STAGE_CN[s] || '');
+            }
+          };
         });
       });
     }).catch(() => {});

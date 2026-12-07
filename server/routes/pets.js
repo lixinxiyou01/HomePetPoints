@@ -36,6 +36,17 @@ async function takeOneFromInventory(conn, userId, itemId, itemName) {
 router.get('/templates', authenticate, asyncHandler(async (req, res) => {
   const famId = req.user.familyId;
   const tpls = await shop.petCatalog(pool, famId, { onlyEnabled: true });
+  // 带上三阶段的等级区间：领养页要预览幼年/少年/成年并标注几级变身
+  const [stageRows] = await pool.execute(
+    'SELECT pet_template_id, stage, level_min, level_max FROM pet_stage ORDER BY pet_template_id, stage'
+  );
+  const stageMap = {};
+  stageRows.forEach((s) => {
+    (stageMap[s.pet_template_id] = stageMap[s.pet_template_id] || []).push({
+      stage: s.stage, levelMin: s.level_min, levelMax: s.level_max,
+    });
+  });
+  tpls.forEach((t) => { t.stages = stageMap[t.id] || []; });
   if (req.user.role === 'child') {
     const [owned] = await pool.execute('SELECT pet_template_id FROM user_pet WHERE user_id = ?', [req.user.userId]);
     const ownedSet = new Set(owned.map((o) => o.pet_template_id));
