@@ -99,6 +99,15 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
       throw { code: Err.BAD, msg: '玩耍需选择玩具' };
     if (it.category === 'wear' || it.category === 'appearance')
       throw { code: Err.BAD, msg: '该道具不能用于互动' };
+    // 状态已满（100）时不能再用对应道具：饱食满不能喂、清洁满不能洗、心情满不能玩。
+    // 抚摸不受此限制（pat 分支照常给经验，心情已满时只是不涨心情）。
+    const FULL_HINT = {
+      satiety: '宠物已经吃饱啦（饱食 100），等饿一点再喂吧',
+      clean: '宠物已经干净啦（清洁 100），暂时不用再清洁',
+      mood: '宠物现在心情满满（心情 100），先不用玩耍啦',
+    };
+    const mainStat = it.category === 'food' ? 'satiety' : it.category === 'clean' ? 'clean' : 'mood';
+    if (st[mainStat] >= 100) throw { code: Err.CONFLICT, msg: FULL_HINT[mainStat] };
     const eff = parseEffect(it.eff_json);
     expDelta = eff.exp || 0;
     // 饥饿倍率：饱食<40 时，非喂食互动经验 ×0.5（FR-056）

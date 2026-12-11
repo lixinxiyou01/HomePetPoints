@@ -1,5 +1,6 @@
 // 核心闭环冒烟测试：注册 -> 建家庭 -> 导入规则 -> 创建孩子 -> 发卡 -> 兑换 -> 领养宠物 -> 互动升级 -> 统计
 const BASE = 'http://localhost:3000/api';
+const pool = require('../server/db');
 
 function j(r) { return r.json(); }
 async function req(method, path, body, token) {
@@ -138,6 +139,8 @@ const log = (label, r) => {
   const foodItem = r.data.data[0];
   r = await req('POST', `/items/${foodItem.id}/buy`, { idempotencyKey: 'smoke_buyfood_' + ts }, childToken);
   log('buy food', { status: r.status, data: { code: r.data.code, msg: r.data.msg, balance: r.data.data?.balance } });
+  // 饱食已满时喂食会被拒（新规则），先把饱食压低再验证「买 → 喂」闭环
+  await pool.execute('UPDATE user_pet SET satiety = 50, last_calc_at = NOW() WHERE id = ?', [petId]);
   r = await req('POST', `/pets/${petId}/interact`, { action: 'feed', itemId: foodItem.id }, childToken);
   log('pet feed (with item)', r);
 
@@ -154,5 +157,6 @@ const log = (label, r) => {
   log('todos', r);
 
   // 18. reconcile endpoint sanity (via stats or direct)
+  await pool.end();
   console.log('\n=== ALL SMOKE TESTS DONE ===');
 })().catch(e => { console.error('TEST ERROR:', e); process.exit(1); });

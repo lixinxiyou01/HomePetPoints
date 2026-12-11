@@ -141,6 +141,10 @@ function renderPage(hash, session) {
   const adminOff = (await api('GET', '/items/admin', null, pt)).data.find(i => i.code === 'carrot');
   check('管理页仍可见（已下架）', !!adminOff && adminOff.enabled === 0);
   check('下架后自定义价格仍保留', adminOff && adminOff.price === 7, adminOff && adminOff.price);
+  // 饱食已满（上一步喂到 100）时新规则会拒绝喂食，这里先把饱食压下去再验证「下架道具仍可使用」
+  const conn2 = await mysql.createConnection({ ...conf.db });
+  await conn2.execute('UPDATE user_pet SET satiety = 50, last_calc_at = NOW() WHERE id = ?', [pet.id]);
+  await conn2.end();
   const stillFed = await api('POST', '/pets/' + pet.id + '/interact', { action: 'feed', itemId: carrot.id }, login.token);
   check('已购买的道具下架后仍可使用', stillFed.code === 0, stillFed.msg);
 

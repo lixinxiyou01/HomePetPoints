@@ -17,6 +17,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const pool = require('../server/db');
 
 const BASE = 'http://localhost:3000';
 
@@ -128,6 +129,8 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
   for (const it of foods) {
     const b = await api('POST', '/items/' + it.id + '/buy', { idempotencyKey: `b_${it.code}_${ts}` }, login.token);
     if (b.code !== 0) { check(`${it.name} 可购买`, false, b.msg); continue; }
+    // 饱食已满时喂食会被拒（新规则），逐件验证前先把饱食压低
+    await pool.execute('UPDATE user_pet SET satiety = 5, last_calc_at = NOW() WHERE id = ?', [petId]);
     const r = await api('POST', '/pets/' + petId + '/interact', { action: FOOD_ACTION, itemId: it.id }, login.token);
     check(`${it.name} 可喂食`, r.code === 0, r.msg || JSON.stringify(r.data));
     const inv = (await api('GET', '/items/inventory', null, login.token)).data;
@@ -142,12 +145,40 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
     if (b.code !== 0) { check(`${it.name} 可购买`, false, b.msg); continue; }
     // 新道具（洗面奶/大浴盆）未在映射表里时按分类推断，避免把清洁道具当玩具
     const action = SUPPLY_ACTION[it.code] || (it.category === 'clean' ? 'clean' : 'play');
+    // 清洁/心情已满时道具会被拒（新规则），逐件验证前先把对应状态压低
+    await pool.execute(
+      'UPDATE user_pet SET clean = 5, mood = 5, last_calc_at = NOW() WHERE id = ?', [petId]
+    );
     const r = await api('POST', '/pets/' + petId + '/interact', { action, itemId: it.id }, login.token);
     check(`${it.name} 可用于${action === 'clean' ? '清洁' : '玩耍'}`, r.code === 0, r.msg || JSON.stringify(r.data));
     const inv = (await api('GET', '/items/inventory', null, login.token)).data;
     const left = inv.find((x) => x.item_id === it.id);
     check(`${it.name} 用后从背包扣掉`, !left || left.qty === 0, left && left.qty);
   }
+
+  // ---------- 3b. 状态已满时不能用对应道具，抚摸不受限 ----------
+  console.log('\n[3b] 状态已满时拒绝道具 / 抚摸不受限');
+  const probeFood = foods[0];
+  const probeClean = supplies.find((i) => i.category === 'clean');
+  const probeToy = supplies.find((i) => i.category === 'toy');
+  for (const it of [probeFood, probeClean, probeToy]) {
+    await api('POST', '/items/' + it.id + '/buy', { idempotencyKey: `f_${it.code}_${ts}` }, login.token);
+  }
+  await api('POST', '/items/' + probeFood.id + '/buy', { idempotencyKey: `f2_${probeFood.code}_${ts}` }, login.token);
+  await pool.execute(
+    'UPDATE user_pet SET satiety = 100, mood = 100, clean = 100, last_calc_at = NOW() WHERE id = ?', [petId]
+  );
+  const fullFeed = await api('POST', '/pets/' + petId + '/interact', { action: 'feed', itemId: probeFood.id }, login.token);
+  check('饱食已满不能喂食', fullFeed.code !== 0 && /饱/.test(fullFeed.msg || ''), fullFeed);
+  const fullClean = await api('POST', '/pets/' + petId + '/interact', { action: 'clean', itemId: probeClean.id }, login.token);
+  check('清洁已满不能清洁', fullClean.code !== 0 && /干净/.test(fullClean.msg || ''), fullClean);
+  const fullPlay = await api('POST', '/pets/' + petId + '/interact', { action: 'play', itemId: probeToy.id }, login.token);
+  check('心情已满不能玩耍', fullPlay.code !== 0 && /心情/.test(fullPlay.msg || ''), fullPlay);
+  const invAfter = (await api('GET', '/items/inventory', null, login.token)).data;
+  const foodLeft = invAfter.find((x) => x.item_id === probeFood.id);
+  check('被拒时道具不扣（买 2 剩 2）', foodLeft && foodLeft.qty === 2, foodLeft && foodLeft.qty);
+  const fullPat = await api('POST', '/pets/' + petId + '/interact', { action: 'pat' }, login.token);
+  check('心情已满仍可抚摸（每日抚摸不受限）', fullPat.code === 0, fullPat.msg);
 
   // ---------- 4. 套装立绘资产覆盖 ----------
   console.log('\n[4] 套装资产 16 物种 × 2 阶段 × 6 套');
@@ -183,6 +214,7 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
     check(`${f} 主体占比合理（10%~70%）`, ratio > 0.1 && ratio < 0.7, (ratio * 100).toFixed(1) + '%');
   }
 
+  await pool.end();
   console.log(`\n结果：PASS ${pass} / FAIL ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
