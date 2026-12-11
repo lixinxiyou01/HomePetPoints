@@ -593,6 +593,11 @@ input.invalid, select.invalid {
 .scene-acts .act-btn span { font-size: 21px; }
 .scene-acts .act-btn b { font-size: 10px; font-weight: 800; }
 .scene-acts .act-btn:hover { transform: translateY(-3px); }
+/* 休息中（没有在培养）：四个互动按钮换成一个「开始培养」 */
+.scene-acts-rest .scene-start {
+  pointer-events: auto; min-width: 190px; padding: 12px 22px; border-radius: 999px;
+  box-shadow: 0 10px 24px rgba(255, 110, 80, .3);
+}
 
 /* ---------- 记分页：分类筛选 + 卡片网格（规则多时一屏看更多） ---------- */
 .score-cats { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 12px; margin-top: -2px; }
@@ -878,6 +883,10 @@ input.invalid, select.invalid {
 .ps-item:active { transform: scale(.97); }
 .ps-item.on { border-color: var(--primary); background: #fff6f2; box-shadow: 0 8px 18px rgba(255, 110, 80, .18); }
 .ps-item.busy { opacity: .55; pointer-events: none; }
+/* 满级宠物：不能再设为培养中，置灰且不可点 */
+.ps-item.maxed { opacity: .62; cursor: not-allowed; background: #f3f4f7; }
+.ps-item.maxed:hover { transform: none; }
+.ps-item.maxed .ps-img { filter: saturate(.75); }
 .ps-thumb { width: 58px; height: 58px; display: flex; align-items: center; justify-content: center; }
 .ps-thumb .ps-img, .ps-thumb .zs-svg { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ps-name { font-size: 12px; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -886,6 +895,7 @@ input.invalid, select.invalid {
 /* 出战状态角标：只有出战的宠物会掉状态，休息中的冻结 */
 .ps-rest { margin-top: 2px; font-size: 10px; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 999px; background: #eef1f6; color: #7b8698; white-space: nowrap; }
 .ps-rest-on { background: #e8f7ee; color: #2f8b5a; }
+.ps-rest-max { background: #f1ecff; color: #7a5cc8; }
 
 /* 配饰栏：4 个槽位 */
 .gear-bar { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 14px 12px; margin-bottom: 14px; }

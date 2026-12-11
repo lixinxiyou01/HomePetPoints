@@ -1669,7 +1669,8 @@
     const species = (pet.template && pet.template.species) || 'rat';
     const suited = suitKeyOf(pet.equipment);
     const active = pet.is_active === 1;
-    const nextHint = stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态';
+    const maxLv = Number(pet.level) >= 10;
+    const nextHint = maxLv ? '已满级 · 不用再培养' : (stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态');
     return `
       <div class="pp-row${active ? ' on' : ''}">
         <div class="pp-art">${petFigure(species, stage, pet.equipment, pet.color_key)}</div>
@@ -2765,19 +2766,20 @@
         const stg = (p.stage && p.stage.stage) || 1;
         const psk = suitKeyOf(p.equipment);
         const on = p.is_active === 1;
-        return `<button type="button" class="ps-item ${on ? 'on' : ''}" data-switch="${p.id}"${on ? ' aria-current="true"' : ''}>
+        const max = Number(p.level) >= 10;
+        return `<button type="button" class="ps-item ${on ? 'on' : ''}${max ? ' maxed' : ''}" data-switch="${p.id}"${on ? ' aria-current="true"' : ''}${max ? ' disabled aria-disabled="true" title="已满级，不能再培养"' : ''}>
           <span class="ps-thumb"><img class="ps-img tpl-3d" src="${psk ? suitArt(sp, stg, psk.key) + '.png' : petArt(sp, stg) + '@256.png'}" data-species="${esc(sp)}" data-stage="${stg}" alt="" draggable="false" /></span>
           <span class="ps-name">${esc(p.pet_name)}</span>
           <span class="ps-lv">Lv.${p.level}</span>
-          ${on ? '<span class="ps-rest ps-rest-on">培养中</span>' : '<span class="ps-rest">休息中</span>'}
+          ${max ? '<span class="ps-rest ps-rest-max">已满级</span>' : (on ? '<span class="ps-rest ps-rest-on">培养中</span>' : '<span class="ps-rest">休息中</span>')}
         </button>`;
       }).join('')}</div>
-      <div class="hint" style="margin-top:10px">点一只宠物开始培养。没在培养的宠物在休息，饱食、心情、清洁都不会下降。</div>`,
+      <div class="hint" style="margin-top:10px">点一只宠物开始培养。没在培养的宠物在休息，饱食、心情、清洁都不会下降；满级宠物不用再培养，也不会掉状态。</div>`,
       actions: [{ label: '关闭', cls: 'btn-ghost' }],
     });
     $all('[data-switch]').forEach(el => el.onclick = async () => {
       const id = Number(el.dataset.switch);
-      if (el.classList.contains('on') || el.classList.contains('busy')) return;
+      if (el.classList.contains('on') || el.classList.contains('busy') || el.disabled) return;
       el.classList.add('busy');
       try {
         await api('/pets/' + id + '/active', 'PATCH');
@@ -2911,6 +2913,8 @@
       const pets = await api('/pets/mine');
       if (!pets.length) { await renderFirstPick(box); return; }
       const pet = pets[0];
+      const petActive = pet.is_active === 1;
+      const petMax = Number(pet.level) >= 10;
       let inv = [];
       try { inv = await api('/items/inventory'); } catch (e) { inv = []; }
       const species = (pet.template && pet.template.species) || 'rat';
@@ -2931,14 +2935,18 @@
             <div class="fx-layer" id="fx-layer"></div>
           </div>
           ${pets.length > 1 ? `<button type="button" class="scene-switch" id="btn_switch_pet"><span>🔄</span>切换宠物<b class="ss-n">${pets.length}</b></button>` : ''}
-          <div class="scene-acts">
+          <div class="scene-acts${petActive ? '' : ' scene-acts-rest'}">
+            ${petActive ? `
             <button class="act-btn act-pat" data-act="pat"><span>🤚</span><b>抚摸</b></button>
             <button class="act-btn act-feed" data-act="feed"><span>🍖</span><b>喂食</b></button>
             <button class="act-btn act-clean" data-act="clean"><span>🫧</span><b>清洁</b></button>
-            <button class="act-btn act-play" data-act="play"><span>🎾</span><b>玩耍</b></button>
+            <button class="act-btn act-play" data-act="play"><span>🎾</span><b>玩耍</b></button>`
+              : `<button type="button" class="btn btn-primary scene-start" id="btn_start_cultivate">${petMax ? '换一只宠物培养' : '开始培养这只'}</button>`}
           </div>
         </div>
-        <div class="hint" style="text-align:center;margin:-4px 0 14px">每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍消耗道具，对应状态已满时用不了</div>
+        <div class="hint" style="text-align:center;margin:-4px 0 14px">${petActive
+          ? '每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍消耗道具，对应状态已满时用不了'
+          : (petMax ? '这只宠物已经满级，不用再培养了，也不会再消耗状态；想继续养别的宠物就换一只' : '这只宠物在休息，状态不会下降；先开始培养，才能抚摸、喂食、清洁、玩耍')}</div>
         <div class="pet-card">
           ${petCardHTML(pet)}
         </div>
@@ -2947,6 +2955,20 @@
           <div id="inv_list"></div>
         </div>`;
       $all('[data-act]').forEach(b => b.onclick = () => childInteract(box, pet, b.dataset.act));
+      // 休息中的宠物先「开始培养」才能互动；满级的不能培养，只能换一只
+      const startBtn = document.getElementById('btn_start_cultivate');
+      if (startBtn) startBtn.onclick = async () => {
+        if (petMax) {
+          if (pets.length > 1) openPetSwitchModal(pets, box);
+          else toast('这只已经满级啦，去商城再领养一只继续培养吧');
+          return;
+        }
+        try {
+          await api('/pets/' + pet.id + '/active', 'PATCH');
+          toast('开始培养「' + pet.pet_name + '」');
+          childPet(box);
+        } catch (e) { showError(e.message); }
+      };
       // 切换培养宠物：场景右上角按钮 → 弹窗九宫格（同一时间只有一只 is_active）
       const swBtn = document.getElementById('btn_switch_pet');
       if (swBtn) swBtn.onclick = () => openPetSwitchModal(pets, box);
@@ -3027,7 +3049,7 @@
     const stage = pet.stage ? pet.stage.stage : 1;
     const stageName = window.Zodiac ? window.Zodiac.stageLabel(stage) : '';
     const maxLv = Number(pet.level) >= 10;
-    const nextHint = maxLv ? '已满级 · 不再衰减 🛡️' : (stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态');
+    const nextHint = maxLv ? '已满级 · 不再消耗状态，也不用再培养' : (stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态');
     return `
       <div class="row-between" style="align-items:flex-start">
         <div>
@@ -3169,7 +3191,8 @@
       const d = await api('/pets/' + pet.id + '/interact', 'POST', itemId ? { action, itemId } : { action });
       playPetAnim(action, d);
       const pets = await api('/pets/mine');
-      const np = pets[0];
+      // 满级会自动结束培养，此后列表里可能没有 is_active 的宠物，按 id 找回同一只，别跳到别的宠物
+      const np = pets.find(p => p.id === pet.id) || pets[0];
       if (!np) return;
       const afterStage = np.stage ? np.stage.stage : 1;
       // 局部刷新：只更新数值/背包/形象，不重建整个场景 → 消除互动后的闪屏
@@ -3177,6 +3200,7 @@
       setTimeout(checkNewBadges, 900);
       if (afterStage > beforeStage) showEvolution(afterStage);
       if (d.leveledUp) openPetLevelUp(np, d, beforeStage, afterStage);
+      if (d.autoRest) toast('🎉 养到满级啦！已自动结束培养，换一只继续吧');
     } catch (e) { showError(e.message); }
   }
 

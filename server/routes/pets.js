@@ -5,7 +5,7 @@ const pool = require('../db');
 const { authenticate, requireParent, requireChild } = require('../middleware/auth');
 const { ok, fail, Err } = require('../utils/response');
 const { withTransaction, postTransaction } = require('../services/account');
-const { computeDecayedState, interact } = require('../services/pet');
+const { computeDecayedState, interact, isMaxLevel, MAX_LEVEL } = require('../services/pet');
 const { PET_COLORS, isColor } = require('../services/petColor');
 const asyncHandler = require('../utils/handler');
 const { evaluateBadges } = require('../services/badge');
@@ -120,6 +120,13 @@ router.get('/mine', authenticate, asyncHandler(async (req, res) => {
   for (const r of lvRows) expNeedOf[r.level] = Number(r.exp_need) || 0;
   const result = [];
   for (const pet of pets) {
+    // 满级宠物不该占着「培养中」：老数据（满级前就在培养）在这里顺手纠正，
+    // 否则它可以一直挂着让其他宠物的状态永远冻结
+    const kickMax = isMaxLevel(pet.level) && Number(pet.is_active) === 1;
+    if (kickMax) {
+      await pool.execute('UPDATE user_pet SET is_active = 0 WHERE id = ?', [pet.id]);
+      pet.is_active = 0;
+    }
     const st = computeDecayedState(pet, Date.now(), decayOn, holidayOff);
     await pool.execute(
       'UPDATE user_pet SET satiety = ?, mood = ?, clean = ?, last_calc_at = NOW() WHERE id = ? AND version = ?',
@@ -248,12 +255,21 @@ router.patch('/:id/active', authenticate, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const uid = req.user.userId;
   const famId = req.user.familyId;
-  await withTransaction(async (conn) => {
+  const r = await withTransaction(async (conn) => {
     const [pets] = await conn.execute(
       'SELECT * FROM user_pet WHERE user_id = ? AND family_id = ? FOR UPDATE', [uid, famId]);
     const target = pets.find((p) => p.id === id);
     if (!target) throw { code: Err.NOTFOUND, msg: '宠物不存在' };
-    if (Number(target.is_active) === 1) return;   // 已经是出战宠物，不用切
+
+    // 满级宠物不能「再培养」：它本来就不再掉状态，挂在培养位等于给其他宠物按了暂停键
+    if (isMaxLevel(target.level)) {
+      if (Number(target.is_active) === 1) {
+        await conn.execute('UPDATE user_pet SET is_active = 0 WHERE id = ?', [id]);
+        return { autoRest: true, name: target.pet_name };
+      }
+      return { maxed: true, name: target.pet_name };
+    }
+    if (Number(target.is_active) === 1) return {};   // 已经是出战宠物，不用切
 
     const [fam] = await conn.execute('SELECT pet_decay_enabled, vacation_mode FROM family WHERE id = ?', [famId]);
     const decayOn = fam[0] ? fam[0].pet_decay_enabled === 1 : true;
@@ -271,7 +287,10 @@ router.patch('/:id/active', authenticate, asyncHandler(async (req, res) => {
       'UPDATE user_pet SET is_active = 1, last_calc_at = NOW() WHERE id = ? AND user_id = ? AND family_id = ?',
       [id, uid, famId]
     );
+    return {};
   });
+  if (r.maxed) return fail(res, Err.CONFLICT, `「${r.name}」已经满级（Lv.${MAX_LEVEL}），不用再培养了，换一只继续吧`);
+  if (r.autoRest) return ok(res, null, `「${r.name}」已经满级，已自动结束培养`);
   return ok(res, null, '已切换');
 }));
 

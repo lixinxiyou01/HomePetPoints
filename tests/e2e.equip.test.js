@@ -210,6 +210,10 @@ async function renderPetPage(session) {
 
   // --- 8. 没有可用道具时：弹窗提示，不直接跳商城 ---
   console.log('\n[8] 无道具互动提示');
+  // 前面把宠物设成了满级（为了验 -3 立绘），满级不再允许占培养位，
+  // 这里降回 9 级并切回培养，互动按钮才会出现
+  await setLevel(pet.id, 9);
+  await api('PATCH', '/pets/' + pet.id + '/active', {}, login.token);
   ({ w, doc } = await renderPetPage(login));
   const inv0 = (await api('GET', '/items/inventory', null, login.token)).data;
   const foodLeft = inv0.filter((i) => i.category === 'food' && i.qty > 0).length;

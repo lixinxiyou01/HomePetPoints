@@ -128,6 +128,66 @@ async function api(method, p, body, token) {
   check('后端 is_active 已切换', activeNow && activeNow.pet_name === otherName, activeNow && activeNow.pet_name);
   check('仍然只有 1 只出战', after.filter((p) => p.is_active === 1).length === 1);
 
+  // 3.5 满级宠物不能再培养（否则挂在培养位 = 让其他宠物的状态永远冻结）
+  {
+    const mysql = require('mysql2/promise');
+    const conf = require('../server/config');
+    const dbc = await mysql.createConnection({ ...conf.db, connectionLimit: 1 });
+    const cur = (await api('GET', '/pets/mine', null, login.token)).data;
+    const act = cur.find((p) => p.is_active === 1);
+    // 直接改成满级，模拟「已经养到 10 级」
+    await dbc.execute('UPDATE user_pet SET level = 10, exp = 0 WHERE id = ?', [act.id]);
+    const afterMax = (await api('GET', '/pets/mine', null, login.token)).data;
+    const maxed = afterMax.find((p) => p.id === act.id);
+    check('满级宠物自动退出培养位', maxed && Number(maxed.is_active) === 0, maxed && maxed.is_active);
+    check('满级后没有宠物在培养', afterMax.filter((p) => p.is_active === 1).length === 0,
+      afterMax.map((p) => p.is_active));
+
+    const tryBack = await api('PATCH', '/pets/' + act.id + '/active', {}, login.token);
+    check('满级宠物不能再设为培养', tryBack.code === 409 && /满级/.test(tryBack.msg || ''), tryBack);
+    const stillOff = (await api('GET', '/pets/mine', null, login.token)).data.find((p) => p.id === act.id);
+    check('被拒后依然没有在培养', Number(stillOff.is_active) === 0, stillOff.is_active);
+
+    // 界面：没有宠物在培养时，场景里不给互动按钮，只给一个「开始培养 / 换一只」入口；
+    // 切换弹窗里满级那只必须标成「已满级」且不可点
+    const domMax = new JSDOM(HTML, { url: BASE + '/#/c/pet', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+    const wMax = domMax.window;
+    wMax.fetch = (u, o) => fetch(u.startsWith('http') ? u : BASE + u, o);
+    wMax.localStorage.setItem('hpp_store', JSON.stringify({ token: login.token, user: login.user, family: login.family }));
+    wMax.eval(ZODIAC);
+    wMax.eval(APP);
+    await sleep(1000);
+    const dMax = wMax.document;
+    check('没有宠物在培养时不出现互动按钮', dMax.querySelectorAll('.pet-scene .scene-acts [data-act]').length === 0,
+      dMax.querySelectorAll('.pet-scene .scene-acts [data-act]').length);
+    const startBtn = dMax.getElementById('btn_start_cultivate');
+    check('休息中的宠物给的是「培养」入口', !!startBtn && /培养/.test(startBtn.textContent), startBtn && startBtn.textContent);
+    const swMax = dMax.getElementById('btn_switch_pet');
+    if (swMax) {
+      swMax.dispatchEvent(new wMax.MouseEvent('click', { bubbles: true }));
+      await sleep(200);
+      const maxItem = dMax.querySelector('#modal-body .ps-item.maxed');
+      check('弹窗把满级宠物标成「已满级」', !!maxItem && /已满级/.test(maxItem.textContent), maxItem && maxItem.textContent);
+      check('满级项禁用不可点', !!maxItem && maxItem.disabled && maxItem.getAttribute('aria-disabled') === 'true',
+        maxItem && [maxItem.disabled, maxItem.getAttribute('aria-disabled')]);
+      check('弹窗里只有 1 只满级', dMax.querySelectorAll('#modal-body .ps-item.maxed').length === 1,
+        dMax.querySelectorAll('#modal-body .ps-item.maxed').length);
+    }
+    wMax.close();
+
+    // 养到满级的那一刻也要自动结束培养（不能留着占位）
+    const [needRows] = await dbc.execute('SELECT exp_need FROM level_config WHERE level = 9');
+    const need9 = Number(needRows[0].exp_need) || 1;
+    await dbc.execute('UPDATE user_pet SET level = 9, exp = ? WHERE id = ?', [Math.max(0, need9 - 1), act.id]);
+    const back = await api('PATCH', '/pets/' + act.id + '/active', {}, login.token);
+    check('未满级可以正常切回培养', back.code === 0, back);
+    const pat = await api('POST', '/pets/' + act.id + '/interact', { action: 'pat' }, login.token);
+    check('养到满级自动结束培养', pat.code === 0 && pat.data.autoRest === true && Number(pat.data.level) === 10, pat.data);
+    const afterPat = (await api('GET', '/pets/mine', null, login.token)).data.find((p) => p.id === act.id);
+    check('满级后确实没在培养', Number(afterPat.is_active) === 0, afterPat.is_active);
+    await dbc.end();
+  }
+
   // 4. 只有 1 只宠物时不显示切换栏
   const soloReg = await api('POST', '/auth/register', { nickname: 'S' + ts, password: 'Admin@123', familyName: 'S' + ts });
   await api('POST', '/members/child', { nickname: '小红', grade: 2, avatarKey: 'ox', guardianConsent: true }, soloReg.data.token);

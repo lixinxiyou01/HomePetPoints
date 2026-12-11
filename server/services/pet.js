@@ -5,6 +5,9 @@ const { parseEffect } = require('./shop');
 const { countDecayHours } = require('./holiday');
 
 const RULE = config.petDecay;
+// 满级：不再衰减，也不能再占用「培养中」的位置（否则其他宠物永远不会消耗状态）
+const MAX_LEVEL = Number(config.petMaxLevel) || 10;
+function isMaxLevel(level) { return Number(level) >= MAX_LEVEL; }
 
 // 计算衰减后的状态（纯函数，不写库）
 // holidayOff = 家庭勾选「法定节假日不衰减」：周末 + 官方放假日跳过衰减（调休补班日不跳），
@@ -22,7 +25,7 @@ function computeDecayedState(pet, now, decayEnabled, holidayOff) {
   if (hours <= 0 || !decayEnabled) {
     return { satiety: pet.satiety, mood: pet.mood, clean: pet.clean, hours: 0 };
   }
-  if (Number(pet.level) >= 10) {
+  if (isMaxLevel(pet.level)) {
     return { satiety: pet.satiety, mood: pet.mood, clean: pet.clean, hours: 0 };
   }
   let satiety = pet.satiety - RULE.satiety * hours;
@@ -131,7 +134,7 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
     exp -= need;
     level += 1;
     leveledUp = true;
-    if (level >= 10) { level = 10; exp = 0; break; }
+    if (level >= MAX_LEVEL) { level = MAX_LEVEL; exp = 0; break; }
   }
 
   await conn.execute(
@@ -140,6 +143,13 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
       WHERE id = ? AND version = ?`,
     [st.satiety, st.mood, st.clean, level, exp, userPetId, pet.version]
   );
+
+  // 养到满级就自动结束培养：满级宠物不能再占着培养位，否则其他宠物会一直处于「休息中」永不衰减
+  let autoRest = false;
+  if (isMaxLevel(level) && Number(pet.is_active) === 1) {
+    await conn.execute('UPDATE user_pet SET is_active = 0 WHERE id = ?', [userPetId]);
+    autoRest = true;
+  }
 
   if (usedItem) {
     await conn.execute(
@@ -167,6 +177,7 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
     satiety: st.satiety, mood: st.mood, clean: st.clean,
     effect,
     leveledUp, fromLevel, toLevel: level,
+    autoRest,          // 刚养到满级：已自动结束培养，客户端可以提示一句
   };
 }
 
@@ -180,4 +191,4 @@ async function getStage(conn, petTemplateId, level) {
   return s[0] || { stage: 1, avatar_key: '', unlock_desc: '' };
 }
 
-module.exports = { computeDecayedState, interact, getStage };
+module.exports = { computeDecayedState, interact, getStage, isMaxLevel, MAX_LEVEL };
