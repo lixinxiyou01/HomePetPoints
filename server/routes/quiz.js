@@ -11,6 +11,7 @@ const { withTransaction, postTransaction } = require('../services/account');
 const { evaluateBadges } = require('../services/badge');
 const asyncHandler = require('../utils/handler');
 const quiz = require('../services/quiz');
+const { audioOf } = require('../services/quizAudio');
 
 const T = quiz.TYPES;
 const keys = quiz.TYPE_KEYS;
@@ -99,7 +100,11 @@ function questionsFromPack(pack) {
       o.options = Array.isArray(q.options) ? q.options : [];
       o.hint = q.hint || '';
       o.note = q.note || '';
+      if (q.iq) o.iq = q.iq;
     }
+    // 续答的卷子也要能播题干：音频按文本现查文件表（票据里不存，免得票据变大）
+    const audio = audioOf(o.prompt, /^[A-Za-z]/.test(o.prompt) ? 'en' : 'zh');
+    if (audio) o.audio = audio;
     if (q.retest) o.retest = true;
     return o;
   });
@@ -239,6 +244,7 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
       options: q.options || null,
       hint: q.hint || '',
       note: q.note || '',
+      iq: q.iq || '',                            // 成语题形态（fill / meaning）
       retest: !!q.retest,
     })),
     pd: built.poemIds || [],                   // 诗词题对应的诗 id（「不会」时取全诗）
@@ -565,6 +571,17 @@ router.post('/help', authenticate, asyncHandler(async (req, res) => {
       [type, prompt]
     );
     row = rows.length ? rows[0] : null;
+    // 「看释义选成语」的题干是释义、题库里没有这行，按票据里的题 id 回查
+    if (!row && type === 'idiom') {
+      const bid = Array.isArray(pack.pd) ? Number(pack.pd[idx]) : 0;
+      if (bid) {
+        const [r2] = await pool.execute(
+          'SELECT title, author, hint, `explain` FROM quiz_bank WHERE id = ? LIMIT 1',
+          [bid]
+        );
+        row = r2.length ? r2[0] : null;
+      }
+    }
   }
   return ok(res, {
     idx,

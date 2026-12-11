@@ -2025,7 +2025,7 @@
   const QZ_META = {
     math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
     poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
-    idiom: { icon: '🀄', sub: '成语填字，选出缺的那个字' },
+    idiom: { icon: '🀄', sub: '成语填字，或看释义选出正确的成语' },
     word: { icon: '🔤', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
     wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
   };
@@ -2421,7 +2421,7 @@
         </div>
         <div class="qz-body">
           <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}${q.audio ? '<button class="qz-replay" id="qz_audio">🔊 再听一遍</button>' : ''}</div>
-          <div class="qz-q">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
+          <div class="qz-q${q.iq === 'meaning' ? ' qz-q-sent' : ''}">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
           ${!isInput && q.note ? `<div class="qz-note"><span class="qz-note-k">释义</span>${esc(q.note)}</div>` : ''}
           ${r.type === 'word'
             ? (isInput
@@ -2938,7 +2938,7 @@
             <button class="act-btn act-play" data-act="play"><span>🎾</span><b>玩耍</b></button>
           </div>
         </div>
-        <div class="hint" style="text-align:center;margin:-4px 0 14px">每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍会消耗对应道具</div>
+        <div class="hint" style="text-align:center;margin:-4px 0 14px">每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍消耗道具，对应状态已满时用不了</div>
         <div class="pet-card">
           ${petCardHTML(pet)}
         </div>

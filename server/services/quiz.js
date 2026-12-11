@@ -329,9 +329,13 @@ function poemNote(note, answer) {
 // 成语：quiz_bank.explain 形如「词：逐字注释。释义。\n出处：…」，
 // 这里去掉开头的「词：」、丢掉「防防备；胜尽」这类逐字注释，只留真正的释义；
 // 再把答案那个字遮成 ○，否则释义里直接写着答案。
-function idiomNote(explain, answer) {
+// 只取「真正的释义」这一段（不含成语名、不含出处），两种成语题共用
+function idiomCore(explain) {
   if (!explain) return '';
-  let s = String(explain).split('\n')[0].trim();
+  let s = String(explain);
+  // 库里少数行没有真换行、只有字面 \n，两种都切
+  s = s.replace(/\\n/g, '\n').split('\n')[0].trim();
+  s = s.split(/出处[：:]/)[0];
   s = s.replace(/^[^：:]{2,8}[：:]\s*/, '').replace(/◇/g, '，');
   const segs = s.split(/[。；]/).map((x) => x.trim()).filter(Boolean);
   // 从末尾往前收集「真正的释义」：带 形容/比喻/指/表示/象 的，或本身够长的；
@@ -346,9 +350,90 @@ function idiomNote(explain, answer) {
     picked.push(segs.reduce((a, b) => ([...b].length > [...a].length ? b : a)));
   }
   let out = picked.join('。');
-  // 释义里直接写着答案字就等于送分，遮成 ○（正好对应题面的空格）
-  if (answer && out.includes(answer)) out = out.split(answer).join('○');
   return out.length > 90 ? out.slice(0, 90) + '…' : out;
+}
+
+// 填字题的释义：答案那个字遮成 ○（正好对应题面的空格），否则等于送分
+function idiomNote(explain, answer) {
+  let out = idiomCore(explain);
+  if (answer && out.includes(answer)) out = out.split(answer).join('○');
+  return out;
+}
+
+// 释义选成语题的题干：纯释义。题干里直接写着成语名就等于送分，宁可换一题
+function idiomMeaning(explain, title) {
+  const out = idiomCore(explain);
+  if (!out || [...out].length < 6) return '';
+  if (title && out.includes(title)) return '';
+  // 题干是给人读的整句，要通顺：带「↑」这类替换符的是脏数据，宁可换一题
+  if (/[↑↓□?？]/.test(out)) return '';
+  // 有些释义开头混进了逐字注释（「侃侃理直气壮，从容不迫。」「叶公春秋时楚国贵族…」
+  // 「六神道家认为…」「株露出地面的树根」），特征是段首字落在成语里，去掉更干净。
+  // 真正的释义段一律以「形容 / 比喻 / 指」这类引导词开头，不会误伤。
+  const segs = out.split('。').map((x) => x.trim()).filter(Boolean);
+  const t = String(title || '');
+  const LEAD = /^(形容|比喻|指|表示|用来|引申|泛指|借指|常指|原|现|后|也|多)/;
+  const isGloss = (seg) => {
+    if (!t || LEAD.test(seg)) return false;
+    const head2 = [...seg].slice(0, 2).join('');
+    if (head2 && t.startsWith(head2)) return true;                 // 「叶公…」「六神…」「侃侃…」
+    const c1 = [...seg][0];
+    return !!c1 && t.includes(c1) && [...seg].length <= 14;        // 「株露出地面的树根」
+  };
+  while (segs.length > 1 && isGloss(segs[0])) segs.shift();
+  const clean = segs.join('。');
+  return [...clean].length >= 6 ? clean : out;
+}
+
+// 释义的字符二元组（去掉标点），用来判「两条释义是不是一个意思」
+function bigrams(s) {
+  const t = String(s || '').replace(/[，。；：、！？…—（）()「」《》\s]/g, '');
+  const arr = [...t];
+  const out = new Set();
+  for (let i = 0; i < arr.length - 1; i++) out.add(arr[i] + arr[i + 1]);
+  return out;
+}
+
+function bigramInter(A, B) {
+  let n = 0;
+  A.forEach((g) => { if (B.has(g)) n++; });
+  return n;
+}
+
+// 两条释义有多像。意思接近的两个成语不能互为干扰项，否则「两个都对」
+// ——比如 瞬息万变 / 千变万化 都算「形容变化极多」，恍然大悟 / 豁然开朗 都算「一下子明白」。
+function tooSimilar(A, B) {
+  if (A.size < 2 || B.size < 2) return false;
+  const inter = bigramInter(A, B);
+  if (inter < 2) return false;
+  // 2-gram 是「按词共现」的粗代理：重合越多越可能同义。0.25 是抽了十几张卷子试出来的线。
+  return inter / Math.min(A.size, B.size) >= 0.25;
+}
+
+// 释义选成语的干扰项：别的成语，字数相同、释义不撞车。
+// 先挑连一个 2 字片段都不重合的（最不可能「两个都对」），不够再放宽到「不近义即可」。
+function idiomOptions(rows, self, title, mean) {
+  const len = [...String(title)].length;
+  const M = bigrams(mean);
+  const seen = new Set([normKey(title)]);
+  const clean = [];
+  const loose = [];
+  for (const x of rows) {
+    if (clean.length >= 3) break;
+    if (Number(x.id) === Number(self.id)) continue;
+    const t = String(x.title || '').trim();
+    if (!t || [...t].length !== len) continue;
+    const k = normKey(t);
+    if (seen.has(k)) continue;
+    if (title.includes(t) || t.includes(title)) continue;
+    const m2 = idiomCore(x.explain);
+    if (!m2) continue;
+    const G = bigrams(m2);
+    if (tooSimilar(M, G)) continue;                 // 近义，直接不要
+    seen.add(k);
+    (bigramInter(M, G) === 0 ? clean : loose).push(t);
+  }
+  return clean.concat(loose).slice(0, 3);
 }
 
 async function pickIdiom(n) {
@@ -492,6 +577,8 @@ async function buildQuiz(type, grade, reuse) {
         hint: w.hint || '',
         note: w.note || '',
         refId: w.ref_id || 0,
+        // 错题本没有单独的形态字段，靠题型标签反推（成语的两种形态题干排版不一样）
+        iq: w.hint === '看释义选成语' ? 'meaning' : '',
         retest: true,
       });
       if (w.hint) usedHints.add(normKey(w.hint));
@@ -583,13 +670,29 @@ async function buildQuiz(type, grade, reuse) {
       });
     }
   } else if (type === 'idiom') {
-    const rows = await pickIdiom(want * 3);
-    for (const r of shuffle(rows)) {
-      if (items.length >= want) break;
+    // 两种题混着出（一天仍共 10 题）：
+    //   单数位 → 看释义选成语（题干是释义，4 个成语选一个）
+    //   双数位 → 成语填字（原题型，挖掉一个字）
+    // 多取一批行：释义题凑不出 4 个干净选项就跳过，位置留给填字，保证卷子一定满 10 题。
+    // 题库里有整条重复的行（同 title 两份），同一张卷子必须按成语名去重，否则会考两遍。
+    const rows = await pickIdiom(want * 6);
+    const bag = shuffle(rows);
+    const seenTitle = new Set();
+    const usedIds = new Set();
+    const took = (r) => {
+      usedIds.add(Number(r.id));
+      const t = normKey(r.title);
+      if (t) seenTitle.add(t);
+    };
+    const taken = (r) => usedIds.has(Number(r.id)) || (r.title && seenTitle.has(normKey(r.title)));
+    let made = 0;                                  // 本卷新出的成语题数（决定下题形态）
+    const pushFill = async (r) => {
       const k = normKey(r.prompt);
-      if (used.has(k)) continue;
-      used.add(k);
+      if (!k || used.has(k)) return false;
       const ds = await distractors('idiom', r.answer, 3);
+      if (ds.length < 3) return false;             // 凑不满四选一就不出这题
+      used.add(k);
+      took(r);
       items.push({
         prompt: r.prompt,
         answer: r.answer,
@@ -598,8 +701,49 @@ async function buildQuiz(type, grade, reuse) {
         hint: '',
         note: idiomNote(r.explain, r.answer),
         refId: r.id,
+        iq: 'fill',
         speak: { text: r.prompt, lang: 'zh' },
       });
+      return true;
+    };
+    for (const r of bag) {
+      if (items.length >= want) break;
+      if (taken(r)) continue;
+      const title = String(r.title || '').trim();
+
+      if (made % 2 === 1) {                        // 该出「看释义选成语」了
+        const mean = title ? idiomMeaning(r.explain, title) : '';
+        if (!mean) continue;
+        const mk = normKey(mean);
+        if (used.has(mk)) continue;
+        const opts = idiomOptions(bag, r, title, mean);
+        if (opts.length < 3) continue;
+        used.add(mk);
+        took(r);
+        items.push({
+          prompt: mean,
+          answer: title,
+          kind: 'choice',
+          options: shuffle([title, ...opts]),
+          hint: '看释义选成语',
+          note: '',
+          refId: r.id,
+          iq: 'meaning',
+          speak: { text: mean, lang: 'zh' },
+        });
+        made++;
+        continue;
+      }
+
+      if (await pushFill(r)) made++;
+    }
+    // 兜底：释义题取不到时可能还剩空位，用填字题补满
+    if (items.length < want) {
+      for (const r of bag) {
+        if (items.length >= want) break;
+        if (taken(r)) continue;
+        if (await pushFill(r)) made++;
+      }
     }
   } else if (type === 'wordcraft') {
     const rows = await wordcraftRows(g, want * 3);
@@ -643,6 +787,7 @@ async function buildQuiz(type, grade, reuse) {
       q.options = it.options || [];
       q.hint = it.hint || '';
       q.note = it.note || '';
+      if (it.iq) q.iq = it.iq;          // 成语题形态：fill=填字 / meaning=看释义选成语
       if (it.retest) q.retest = true;
     } else if (it.retest) {
       q.retest = true;
@@ -680,6 +825,7 @@ module.exports = {
   genMath,
   buildQuiz,
   isCorrect,
+  idiomMeaning,     // 给 tools/gen-quiz-tts.js 枚举「看释义选成语」的朗读文本
   normKey,
   qkeyOf,
   seal,

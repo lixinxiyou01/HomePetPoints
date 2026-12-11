@@ -120,10 +120,31 @@ function solve(p) {
   check('古诗释义不含该题答案', !String(poemNotes[0]).includes(String(poemHelp.data.answer || '')), [poemNotes[0], poemHelp.data.answer]);
   check('古诗释义不是诗名重复', poemNotes.every((n) => n && n !== s1b.data.questions[0].hint), poemNotes[0]);
   const idiomNotes = s1c.data.questions.map((q) => q.note || '');
-  check('成语每题都带释义', idiomNotes.every((n) => n.length >= 4), idiomNotes.map((n) => n.length));
+  const idiomKinds = s1c.data.questions.map((q) => q.iq || '-');
+  const fillQs = s1c.data.questions.filter((q) => q.iq === 'fill');
+  const meanQs = s1c.data.questions.filter((q) => q.iq === 'meaning');
+  // 一天仍是 10 题，只是两种形态混着出：填字 + 看释义选成语各 5 题
+  check('成语仍是 10 题（混合出题不改题量）', s1c.data.questions.length === 10, s1c.data.questions.length);
+  check('成语两种形态各 5 题', fillQs.length === 5 && meanQs.length === 5, idiomKinds);
+  check('两种形态交替出', idiomKinds.every((k, i) => k === (i % 2 === 0 ? 'fill' : 'meaning')), idiomKinds);
+  check('填字题每题都带释义', fillQs.every((q) => (q.note || '').length >= 4), fillQs.map((q) => (q.note || '').length));
+  // 「看释义选成语」：题干是释义，4 个成语选项，题干里绝不能出现正确成语（否则等于送分）
+  check('释义题题干是一整句释义', meanQs.every((q) => [...q.prompt].length >= 6 && !/_{2,}/.test(q.prompt)), meanQs.map((q) => q.prompt));
+  check('释义题选项都是四字成语', meanQs.every((q) => q.options.length === 4 && q.options.every((o) => [...o].length === 4)), meanQs.map((q) => q.options));
+  check('释义题选项互不重复', meanQs.every((q) => new Set(q.options).size === 4), meanQs.map((q) => q.options));
+  check('释义题题干不泄露答案', meanQs.every((q) => q.options.every((o) => !q.prompt.includes(o))), meanQs.map((q) => [q.prompt, q.options]));
+  check('释义题题干不重复', new Set(meanQs.map((q) => q.prompt)).size === meanQs.length, meanQs.map((q) => q.prompt));
+  check('释义题不带释义区（题干本身就是释义）', meanQs.every((q) => !q.note), meanQs.map((q) => q.note));
+  check('释义题标出题型', meanQs.every((q) => q.hint === '看释义选成语'), meanQs.map((q) => q.hint));
   const idiomHelp = await api('POST', '/quiz/help', { token: s1c.data.token, idx: 0 }, ct);
   const idiomAns = String(idiomHelp.data.answer || '');
   check('成语释义已遮掉答案字', idiomAns.length > 0 && !idiomNotes[0].includes(idiomAns), [idiomNotes[0], idiomAns]);
+  // 「不会」对两种形态都要给得出讲解（释义题的题干不在题库里，得按题 id 回查）
+  const mIdx = s1c.data.questions.findIndex((q) => q.iq === 'meaning');
+  if (mIdx >= 0) {
+    const mHelp = await api('POST', '/quiz/help', { token: s1c.data.token, idx: mIdx }, ct);
+    check('释义题点「不会」给讲解', mHelp.code === 0 && !!(mHelp.data.explain || '').length && mHelp.data.answer === mHelp.data.title, mHelp.data);
+  }
   check('口算题没有释义', s1.data.questions.every((q) => !q.note), s1.data.questions[0]);
 
   // 3.2 英语单词四选一：10 题、两个方向交替、4 个不重复选项、答案不下发、可讲解
@@ -530,6 +551,21 @@ function solve(p) {
     check('进入题目自动播放语音', audioPlays.length > 0 && /\/audio\/quiz\//.test(audioPlays[0]), audioPlays);
     check('题头有「再听一遍」', !!doc.getElementById('qz_audio'));
     check('顶部有语音开关', !!doc.getElementById('qz_voice'));
+    // 第 2 题是「看释义选成语」形态：整句释义不能套 4 字成语的大字号，
+    // 反过来填字题也不该带整句排版。两种顺序都校验，只看「排版跟题型是否一致」
+    const opt1 = doc.querySelector('.qz-opt');
+    if (opt1) {
+      opt1.click();
+      await sleep(900);
+      const q2 = doc.querySelector('.qz-q');
+      const isFill2 = !!(q2 && q2.querySelector('.qz-blank'));
+      check('题干排版跟着题型走（释义整句 / 填字挖空）',
+        !!q2 && q2.classList.contains('qz-q-sent') === !isFill2,
+        [q2 && q2.className, q2 && q2.textContent.slice(0, 18)]);
+      check('释义题四个选项都是四字成语', isFill2 || (doc.querySelectorAll('.qz-opt').length === 4
+        && Array.from(doc.querySelectorAll('.qz-opt')).every((b) => [...b.textContent].length === 4)),
+      Array.from(doc.querySelectorAll('.qz-opt')).map((b) => b.textContent));
+    }
     const vbtn = doc.getElementById('qz_voice');
     if (vbtn) {
       vbtn.click();

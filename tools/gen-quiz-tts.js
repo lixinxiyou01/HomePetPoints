@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const pool = require('../server/db');
-const { normKey } = require('../server/services/quiz');
+const { normKey, idiomMeaning } = require('../server/services/quiz');
 const { speechText, fileNameOf } = require('../server/services/quizAudio');
 
 const splitClauses = (para) => String(para || '')
@@ -33,9 +33,13 @@ const splitClauses = (para) => String(para || '')
     push('word', r.meaning, 'zh');
   });
 
-  // 成语：题干里的 ____ 读成「什么」
-  const [idioms] = await pool.execute("SELECT prompt FROM quiz_bank WHERE type = 'idiom' AND enabled = 1");
-  idioms.forEach((r) => push('idiom', r.prompt, 'zh'));
+  // 成语：两种形态——填字题题干里的 ____ 读成「什么」；看释义选成语把整句释义读出来
+  const [idioms] = await pool.execute("SELECT title, prompt, `explain` FROM quiz_bank WHERE type = 'idiom' AND enabled = 1");
+  idioms.forEach((r) => {
+    push('idiom', r.prompt, 'zh');
+    const mean = idiomMeaning(r.explain, r.title);
+    if (mean) push('idiom', mean, 'zh');
+  });
 
   // 识字组词：题干「花（ ）」
   const [crafts] = await pool.execute('SELECT word, answer FROM quiz_wordcraft WHERE enabled = 1');
