@@ -947,16 +947,127 @@ input.invalid, select.invalid {
 .evo-star { position: absolute; top: -6vh; font-size: 22px; animation: starFall 1.8s ease-in forwards; }
 @keyframes starFall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(112vh) rotate(360deg); opacity: .2; } }
 
-/* 宠物升级弹窗 */
-.pet-lvup { text-align: center; padding: 6px 4px 2px; }
-.plv-emoji { font-size: 52px; line-height: 1; margin: 4px 0 6px; }
-.plv-name { font-size: 16px; font-weight: 700; color: var(--text); }
-.plv-bar { font-size: 15px; color: var(--muted); margin-top: 4px; }
-.plv-bar b { color: var(--primary); font-size: 19px; }
-.plv-arrow { margin: 0 6px; color: var(--muted); }
-.plv-line { font-size: 13px; color: var(--text); margin-top: 10px; }
-.plv-evo { color: #b06a24; font-weight: 700; }
-.plv-max { color: #c9971a; font-weight: 700; background: rgba(255, 215, 120, .18); padding: 7px 10px; border-radius: 10px; margin: 10px -4px 0; }
+/* ---------- 宠物升级演出（全屏动画弹窗） ---------- */
+.lvup-ov {
+  --lv1: #ffb066; --lv2: #ff6f91; --lv-glow: rgba(255, 170, 110, .60);
+  position: fixed; inset: 0; z-index: 9998; display: grid; place-items: center; padding: 18px; overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, rgba(84, 54, 122, .55), rgba(16, 14, 26, .88));
+  backdrop-filter: blur(5px);
+  animation: lvupFade .26s ease both;
+}
+/* 进化换紫粉、满级换金色：同一套结构，只换主题变量 */
+.lvup-ov.is-evo { --lv1: #b58cff; --lv2: #ff86c8; --lv-glow: rgba(186, 146, 255, .62); }
+.lvup-ov.is-max { --lv1: #ffd85e; --lv2: #ffab1f; --lv-glow: rgba(255, 208, 92, .72); }
+.lvup-ov.out { animation: lvupFadeOut .22s ease both; }
+@keyframes lvupFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lvupFadeOut { from { opacity: 1; } to { opacity: 0; transform: scale(1.03); } }
+
+.lvup-card {
+  position: relative; z-index: 3; width: 336px; max-width: 88vw; padding: 16px 20px 16px;
+  border-radius: 26px; text-align: center; overflow: hidden;
+  background: radial-gradient(circle at 50% -10%, #fffdf6, #ffffff 58%);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .85), 0 0 34px var(--lv-glow);
+  animation: lvupPop .58s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+@keyframes lvupPop {
+  0% { transform: scale(.68) translateY(22px); opacity: 0; }
+  70% { transform: scale(1.03) translateY(0); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.lvup-rays {
+  position: absolute; left: 50%; top: 34%; width: 460px; height: 460px; margin: -230px 0 0 -230px;
+  border-radius: 50%; pointer-events: none; animation: lvupSpin 16s linear infinite;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 190, 110, .22) 0deg 7deg, transparent 7deg 26deg);
+}
+.lvup-ov.is-evo .lvup-rays { background: repeating-conic-gradient(from 0deg, rgba(180, 140, 255, .26) 0deg 7deg, transparent 7deg 26deg); }
+.lvup-ov.is-max .lvup-rays { background: repeating-conic-gradient(from 0deg, rgba(255, 205, 80, .30) 0deg 7deg, transparent 7deg 26deg); }
+@keyframes lvupSpin { to { transform: rotate(360deg); } }
+
+.lvup-top {
+  position: relative; display: inline-block; padding: 6px 15px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 900; letter-spacing: 4px; color: #fff;
+  background: linear-gradient(135deg, var(--lv1), var(--lv2));
+  box-shadow: 0 6px 16px var(--lv-glow);
+  animation: lvupBadgeIn .5s cubic-bezier(.2, 1.7, .4, 1) .08s both;
+}
+@keyframes lvupBadgeIn { 0% { transform: scale(.5) rotate(-6deg); opacity: 0; } 60% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+
+.lvup-art-wrap { position: relative; width: 180px; height: 180px; margin: 8px auto 0; display: grid; place-items: center; }
+.lvup-art { position: relative; z-index: 2; width: 100%; height: 100%; animation: lvupArtIn .74s cubic-bezier(.2, 1.55, .42, 1) .14s both; }
+/* 立绘在弹窗里不需要再放大（stage-3 的 1.05 会让它顶出光环） */
+.lvup-art .pet-3d-wrap, .lvup-art .pet-3d-wrap.stage-1, .lvup-art .pet-3d-wrap.stage-2, .lvup-art .pet-3d-wrap.stage-3 { transform: none; }
+@keyframes lvupArtIn {
+  0% { transform: translateY(44px) scale(.42); opacity: 0; }
+  62% { transform: translateY(-7px) scale(1.09); opacity: 1; }
+  100% { transform: translateY(0) scale(1); }
+}
+.lvup-ring {
+  position: absolute; inset: 10%; border-radius: 50%; border: 4px solid var(--lv1); opacity: 0;
+  box-shadow: 0 0 14px var(--lv-glow), inset 0 0 14px var(--lv-glow);
+  animation: lvupRing 1.9s ease-out var(--d, .3s) infinite; pointer-events: none;
+}
+@keyframes lvupRing {
+  0% { transform: scale(.55); opacity: 0; }
+  16% { opacity: .95; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+.lvup-burst { position: absolute; left: 50%; top: 50%; z-index: 1; width: 0; height: 0; pointer-events: none; }
+.lvup-dot {
+  position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 25%, var(--lv1) 62%, transparent 72%);
+  animation: lvupDot .95s ease-out var(--d, .3s) both;
+}
+@keyframes lvupDot {
+  0% { transform: rotate(var(--a, 0deg)) translateX(8px) scale(.4); opacity: 0; }
+  28% { opacity: 1; }
+  100% { transform: rotate(var(--a, 0deg)) translateX(92px) scale(1); opacity: 0; }
+}
+
+.lvup-name { position: relative; font-size: 17px; font-weight: 900; color: #2b2438; margin-top: 2px; }
+.lvup-levels { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 6px; }
+.lvup-lv { font-weight: 900; letter-spacing: -.02em; line-height: 1; }
+.lvup-lv.from { font-size: 19px; color: #b7b1c6; animation: lvupFadeUp .45s ease .5s both; }
+.lvup-lv.to {
+  font-size: 34px;
+  background: linear-gradient(180deg, var(--lv1), var(--lv2));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: lvupNumIn .62s cubic-bezier(.2, 1.8, .4, 1) .7s both;
+}
+@keyframes lvupFadeUp { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+@keyframes lvupNumIn {
+  0% { opacity: 0; transform: scale(.35); }
+  68% { opacity: 1; transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+.lvup-arrow { font-size: 17px; font-weight: 900; color: var(--lv2); animation: lvupFadeUp .4s ease .62s both; }
+
+.lvup-tags { position: relative; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+.lvup-tag { font-size: 11.5px; font-weight: 800; padding: 6px 10px; border-radius: 999px; white-space: nowrap; animation: lvupTagIn .45s cubic-bezier(.2, 1.5, .4, 1) .95s both; }
+.lvup-tag.evo { color: #6539b5; background: rgba(178, 139, 255, .20); }
+.lvup-tag.up { color: #bd5029; background: rgba(255, 150, 100, .20); }
+.lvup-tag.max { color: #8a6100; background: rgba(255, 200, 60, .26); }
+@keyframes lvupTagIn { from { opacity: 0; transform: translateY(9px) scale(.82); } to { opacity: 1; transform: none; } }
+
+.lvup-ok {
+  position: relative; width: 100%; margin-top: 14px; padding: 12px; font-size: 15px; color: #fff;
+  border: none; border-radius: 12px;
+  background: linear-gradient(135deg, var(--lv1), var(--lv2));
+  box-shadow: 0 8px 20px var(--lv-glow);
+  animation: lvupTagIn .42s ease 1.05s both;
+}
+.lvup-ok:active { transform: scale(.98); }
+
+/* 彩带 / 纸花：从顶部随机落下，落在遮罩层上（不裁在卡片里） */
+.lvup-conf {
+  position: absolute; top: -8vh; left: var(--x, 50%); width: 8px; height: 13px; border-radius: 3px;
+  background: var(--c, #ffd166); opacity: 0; pointer-events: none;
+  animation: lvupConf var(--t, 1.5s) ease-in var(--d, .2s) forwards;
+}
+@keyframes lvupConf {
+  0% { transform: translateY(0) rotate(var(--r, 0deg)); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateY(114vh) rotate(calc(var(--r, 0deg) + 380deg)); opacity: .15; }
+}
 
 /* ---------- 生肖商城卡片 ---------- */
 .tpl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; }
@@ -1138,7 +1249,10 @@ input.invalid, select.invalid {
   .stat-line { grid-template-columns: 58px 1fr 30px; gap: 7px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pet-canvas .zs-svg, .pet-3d, .pet-aura, .z-eyes, .z-tail, .fx-particle, .exp-float, .evo-star { animation: none !important; }
+  .pet-canvas .zs-svg, .pet-3d, .pet-aura, .z-eyes, .z-tail, .fx-particle, .exp-float, .evo-star,
+  .lvup-conf, .lvup-dot, .lvup-ring, .lvup-rays, .lvup-card, .lvup-top, .lvup-art, .lvup-lv, .lvup-arrow,
+  .lvup-tag, .lvup-ok, .lvup-ov { animation: none !important; }
+  .lvup-lv.from { opacity: 1; } .lvup-lv.to { opacity: 1; }
 }
 
 /* ---------------- 徽章系统 ---------------- */

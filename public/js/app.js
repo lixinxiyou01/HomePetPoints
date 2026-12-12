@@ -3163,26 +3163,86 @@
     setTimeout(() => ov.remove(), 2400);
   }
 
-  // 宠物升级弹窗（含进化 / 满级不再衰减提示）
+  // 宠物升级演出：全屏动画弹窗（立绘弹入 + 光环扩散 + 星屑飞散 + 彩带落下 + 等级数字弹出）
+  // 满级换金色主题、进化换紫粉主题；跨多级额外标「连升 N 级」
   function openPetLevelUp(pet, d, beforeStage, afterStage) {
     const name = pet.pet_name || '宠物';
     const sp = (pet.template && pet.template.species) || 'rat';
-    const evo = afterStage > beforeStage
-      ? `<div class="plv-line plv-evo">✨ 进化成「${window.Zodiac ? window.Zodiac.stageLabel(afterStage) : '新'}」形态！</div>`
-      : '';
-    const max = Number(d.toLevel) >= 10
-      ? `<div class="plv-line plv-max">🏆 已满级！升满 10 级的宠物不再随时间衰减</div>`
-      : '';
-    modal({
-      title: '🎉 宠物升级',
-      body: `<div class="modal-body pet-lvup">
-        <div class="plv-emoji">${speciesEmoji(sp)}</div>
-        <div class="plv-name">${esc(name)}</div>
-        <div class="plv-bar">Lv.${Number(d.fromLevel)} <span class="plv-arrow">→</span> <b>Lv.${Number(d.toLevel)}</b></div>
-        ${evo}${max}
-      </div>`,
-      actions: [{ label: '太棒了', cls: 'btn-primary' }],
-    });
+    const from = Number(d.fromLevel) || 1;
+    const to = Number(d.toLevel) || from;
+    const stage = afterStage || (pet.stage ? pet.stage.stage : 1);
+    const isMax = to >= 10;
+    const evoUp = stage > (Number(beforeStage) || 1);
+    const jumped = to - from > 1;
+
+    // 同一时刻只留一个演出层，避免连点/连续互动叠出多层
+    document.querySelectorAll('.lvup-ov').forEach(el => el.remove());
+
+    const ov = document.createElement('div');
+    ov.className = 'lvup-ov' + (isMax ? ' is-max' : '') + (evoUp ? ' is-evo' : '');
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', '宠物升级');
+
+    // 彩带：位置/延迟/时长/颜色都随机，尾段才落地，视觉上是一阵"撒纸花"
+    const CONF = ['#ffd166', '#ff8fab', '#8ecae6', '#b5e48c', '#f9c74f', '#c8b6ff'];
+    let confetti = '';
+    for (let i = 0; i < 22; i++) {
+      const x = Math.round(Math.random() * 98);
+      const delay = (0.15 + Math.random() * 0.9).toFixed(2);
+      const dur = (1.2 + Math.random() * 0.9).toFixed(2);
+      const rot = Math.round(Math.random() * 360);
+      confetti += `<i class="lvup-conf" style="--x:${x}%;--d:${delay}s;--t:${dur}s;--c:${CONF[i % 6]};--r:${rot}deg"></i>`;
+    }
+    // 星屑：从立绘中心向四周飞散
+    let dots = '';
+    for (let i = 0; i < 10; i++) {
+      dots += `<i class="lvup-dot" style="--a:${i * 36}deg;--d:${(0.3 + (i % 5) * 0.05).toFixed(2)}s"></i>`;
+    }
+
+    const tags = [];
+    if (evoUp) tags.push(`<span class="lvup-tag evo">✨ 进化 · ${window.Zodiac ? window.Zodiac.stageLabel(stage) : '新形态'}</span>`);
+    if (jumped) tags.push(`<span class="lvup-tag up">🔥 连升 ${to - from} 级</span>`);
+    if (isMax) tags.push(`<span class="lvup-tag max">🏆 满级 · 不再掉状态</span>`);
+
+    ov.innerHTML = `
+      <div class="lvup-card">
+        <div class="lvup-rays"></div>
+        <div class="lvup-top">LEVEL UP</div>
+        <div class="lvup-art-wrap">
+          <div class="lvup-burst">${dots}</div>
+          <span class="lvup-ring" style="--d:.30s"></span>
+          <span class="lvup-ring" style="--d:.62s"></span>
+          <span class="lvup-ring" style="--d:.94s"></span>
+          <div class="lvup-art">${petFigure(sp, stage, pet.equipment, pet.color_key)}</div>
+        </div>
+        <div class="lvup-name">${esc(name)}</div>
+        <div class="lvup-levels">
+          <span class="lvup-lv from">Lv.${from}</span>
+          <span class="lvup-arrow">➜</span>
+          <span class="lvup-lv to">Lv.${to}</span>
+        </div>
+        ${tags.length ? `<div class="lvup-tags">${tags.join('')}</div>` : ''}
+        <button type="button" class="btn btn-primary lvup-ok">太棒了</button>
+      </div>${confetti}`;
+
+    document.body.appendChild(ov);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      ov.classList.add('out');
+      setTimeout(() => ov.remove(), 240);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') close(); };
+    ov.querySelector('.lvup-ok').onclick = close;
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    document.addEventListener('keydown', onKey);
+    // 焦点落到按钮：键盘/遥控设备也能直接确认（不抢页面滚动）
+    try { ov.querySelector('.lvup-ok').focus({ preventScroll: true }); } catch (e) {}
+    // 兜底：12 秒后自动收起，避免家长不在时挡住界面
+    setTimeout(close, 12000);
   }
 
   async function handleInteract(box, pet, action, itemId) {
@@ -3198,8 +3258,9 @@
       // 局部刷新：只更新数值/背包/形象，不重建整个场景 → 消除互动后的闪屏
       await refreshPetAfterInteract(box, np);
       setTimeout(checkNewBadges, 900);
-      if (afterStage > beforeStage) showEvolution(afterStage);
+      // 升级弹窗里已经带「进化」标记，进化时不再单独弹一次小卡片，避免两层演出叠在一起
       if (d.leveledUp) openPetLevelUp(np, d, beforeStage, afterStage);
+      else if (afterStage > beforeStage) showEvolution(afterStage);
       if (d.autoRest) toast('🎉 养到满级啦！已自动结束培养，换一只继续吧');
     } catch (e) { showError(e.message); }
   }
