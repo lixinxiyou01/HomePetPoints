@@ -42,6 +42,9 @@ const config = {
     word: { name: '英语单词', total: 10, pass: 9, score: 5, mode: 'choice' },
     // 识字组词：给词语挖掉一个字，从 4 个同音/形近字里选出正确的（按年级出题）
     wordcraft: { name: '识字组词', total: 10, pass: 9, score: 5, mode: 'choice' },
+    // 阅读理解：一天 2 篇短文、每篇 5 题（字词/提取/推断/主旨各按固定顺序）
+    // 同一篇的不同段落可以出不同题组，按题组排重，30 天内不重复
+    read: { name: '阅读理解', total: 10, pass: 9, score: 5, mode: 'choice' },
     tokenMinutes: 120,          // 题目票据有效期（够孩子慢慢做完）
     secret: process.env.QUIZ_SECRET || 'hpp_quiz_seal_2026',
     // 错题本：每张卷子最多先塞几道待复测的错题（剩下的位置才出新题）

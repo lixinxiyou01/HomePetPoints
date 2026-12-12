@@ -1691,6 +1691,29 @@ html, body { overscroll-behavior-y: contain; }
 .qz-helped-t { font-size: 15px; color: var(--muted); }
 .qz-helped-a { margin-top: 6px; font-size: 19px; font-weight: 800; color: var(--primary-d); }
 
+/* 阅读理解：题干上方的短文块（可收起） */
+.qz-psg {
+  margin: -4px 0 2px; border-radius: 16px; overflow: hidden;
+  background: #fffdf7; border: 1px solid #f0e6d2;
+}
+.qz-psg-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 10px 14px; border: none; background: #fdf6e8;
+  font-family: inherit; font-size: 13.5px; font-weight: 800; color: #8a6a2c;
+  text-align: left; cursor: pointer;
+}
+.qz-psg-h i { font-style: normal; font-size: 12px; font-weight: 700; color: #b08a45; flex: none; }
+.qz-psg-b {
+  padding: 12px 14px 14px; font-size: 15.5px; line-height: 1.95; color: #33313d;
+  text-align: left; max-height: 220px; overflow-y: auto;
+}
+.qz-psg.closed .qz-psg-b { display: none; }
+/* 阅读题的题干是一整句问题，按 4 字成语的 28px 排会撑爆一行 */
+.qz-q.qz-q-read {
+  font-size: 19.5px; font-weight: 700; letter-spacing: 0; line-height: 1.7;
+  text-align: left; padding: 0 2px;
+}
+
 /* 讲解弹窗 */
 .qz-explain { display: flex; flex-direction: column; gap: 10px; }
 .qz-ex-h { font-size: 18px; font-weight: 900; text-align: center; }

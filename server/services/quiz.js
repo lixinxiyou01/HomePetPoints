@@ -9,7 +9,7 @@ const config = require('../config');
 const { audioOf } = require('./quizAudio');
 
 const TYPES = config.quiz;
-const TYPE_KEYS = ['math', 'poem', 'idiom', 'word', 'wordcraft'];
+const TYPE_KEYS = ['math', 'poem', 'idiom', 'word', 'wordcraft', 'read'];
 const FILL = '____';
 const tokenMinutes = () => Number(TYPES.tokenMinutes) || 120;
 
@@ -532,13 +532,15 @@ function parseOptions(v) {
 
 // 组装一次答题：错题本里的题先从前面排（retest=true），不够再补新题
 // 返回给客户端的题目（不含答案）+ 封进票据的答案
-async function buildQuiz(type, grade, reuse) {
+async function buildQuiz(type, grade, reuse, ctx) {
   const conf = TYPES[type];
   const g = normalizeGrade(grade);
   const want = conf.total;
   const used = new Set();
   const usedHints = new Set();
   const items = [];   // 内部结构：{ prompt, answer, kind, options?, hint?, note?, refId?, retest? }
+  const passages = [];  // 阅读理解：本次卷子用到的短文（正文只出现一次，题目用 pid 引用）
+  const readSets = [];  // 本次用到的题组（passage_id + set_no），出题后要记进 quiz_read_set_log
 
   for (const w of (Array.isArray(reuse) ? reuse : [])) {
     if (items.length >= want) break;
@@ -774,6 +776,79 @@ async function buildQuiz(type, grade, reuse) {
         speak: { text: prompt, lang: 'zh' },
       });
     }
+  } else if (type === 'read') {
+    // 阅读理解：一天 2 组、每组 5 题（一天共 10 题）。
+    // 排重按「题组」而不是「篇」：同一篇的不同段落出不同题组，30 天内不重复出同一组。
+    // 同一天的两组必须来自不同篇，免得孩子一天读两遍同一篇。
+    const uid = Number((ctx && ctx.userId) || 0);
+    const day = String((ctx && ctx.day) || beijingDay(new Date()));
+    let seenSet = new Set();
+    if (uid) {
+      const [seen] = await pool.execute(
+        `SELECT passage_id, set_no FROM quiz_read_set_log
+          WHERE user_id = ? AND biz_date >= DATE_SUB(?, INTERVAL 30 DAY)`,
+        [uid, day]
+      );
+      seenSet = new Set((seen || []).map((r) => `${r.passage_id}:${r.set_no}`));
+    }
+
+    // 该年级的全部可用题组（一篇可有多组）
+    const [grp] = await pool.execute(
+      `SELECT p.id AS pid, p.title, p.body, q.set_no AS setNo
+         FROM quiz_passage p
+         JOIN quiz_read_question q ON q.passage_id = p.id AND q.enabled = 1
+        WHERE p.grade = ? AND p.enabled = 1
+        GROUP BY p.id, p.title, p.body, q.set_no
+        ORDER BY p.id, q.set_no`,
+      [g]
+    );
+    const pool_ = grp || [];
+    // 没做过的优先；整个年级的组都做过一轮了，就退化成全部候选里随机（复用最久远的）
+    const fresh = pool_.filter((x) => !seenSet.has(`${x.pid}:${x.setNo}`));
+    const order = shuffle(fresh.length ? fresh : pool_);
+
+    const pickedPassage = new Set();
+    const sets = [];
+    for (const x of order) {
+      if (sets.length >= 2) break;
+      const pid = Number(x.pid);
+      if (pickedPassage.has(pid)) continue;   // 同一天不重复同一篇
+      pickedPassage.add(pid);
+      sets.push(x);
+    }
+
+    for (const s of sets) {
+      if (items.length >= want) break;
+      const [rows] = await pool.execute(
+        `SELECT seq, dim, qtype, prompt, options, answer, \`explain\` AS ex
+           FROM quiz_read_question
+          WHERE passage_id = ? AND set_no = ? AND enabled = 1
+          ORDER BY seq`,
+        [s.pid, s.setNo]
+      );
+      if (!rows.length) continue;
+      passages.push({ id: Number(s.pid), title: s.title, body: s.body });
+      readSets.push({ pid: Number(s.pid), setNo: Number(s.setNo) });
+      for (const r of rows) {
+        if (items.length >= want) break;
+        const opts = parseOptions(r.options);
+        if (opts.length < 2) continue;
+        items.push({
+          prompt: r.prompt,
+          answer: String(r.answer),
+          kind: 'choice',
+          options: shuffle(opts),
+          hint: '',
+          // note 在答题时就渲染，不能放讲解（会直接露答案依据）；讲解走 ex，答错/按「不会」时才下发
+          note: '',
+          ex: String(r.ex || ''),
+          refId: Number(s.pid),
+          pid: Number(s.pid),
+          dim: r.dim,
+          speak: { text: r.prompt, lang: 'zh' },
+        });
+      }
+    }
   }
 
   const questions = items.map((it, i) => {
@@ -788,6 +863,8 @@ async function buildQuiz(type, grade, reuse) {
       q.hint = it.hint || '';
       q.note = it.note || '';
       if (it.iq) q.iq = it.iq;          // 成语题形态：fill=填字 / meaning=看释义选成语
+      if (it.pid) q.pid = it.pid;       // 阅读理解：指向 passages 里的短文
+      if (it.dim) q.dim = it.dim;       // 考察维度（字词/提取/推断/主旨），家长端统计用
       if (it.retest) q.retest = true;
     } else if (it.retest) {
       q.retest = true;
@@ -798,6 +875,10 @@ async function buildQuiz(type, grade, reuse) {
     questions,
     answers: items.map((it) => String(it.answer)),
     poemIds: items.map((it) => (it.kind === 'choice' ? (it.refId || 0) : 0)),
+    passages,                        // 阅读理解：本次用到的短文（正文）
+    readSets,                        // 阅读理解：本次用到的题组，出题后记进排重表
+    // 每题的讲解（只进票据，绝不能随 questions 下发，否则等于把答案依据给客户端）
+    explains: items.map((it) => String(it.ex || '')),
     total: items.length,
     retestCount: items.filter((it) => it.retest).length,
   };

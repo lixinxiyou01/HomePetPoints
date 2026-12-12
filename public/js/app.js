@@ -2023,12 +2023,15 @@
   // 成语（填字、四选一）、英语单词（按年级词库挖空、填完整单词）、
   // 识字组词（词语挖空、四选一，干扰项是同音/形近字）
   // 出题、判分、发分全在服务端；同一天每类只入账一次，但可以无限次练习。
+  // 阅读理解：原文块默认展开，收起后跨题保持（孩子自己决定要不要一直看着原文）
+  let QZ_PASSAGE_FOLD = false;
   const QZ_META = {
     math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
     poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
     idiom: { icon: '🀄', sub: '成语填字，或看释义选出正确的成语' },
     word: { icon: '🔤', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
     wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
+    read: { icon: '📚', sub: '读一篇小短文，回答 5 个问题（一天 2 篇）' },
   };
   // ---------------- 答题语音 ----------------
   // 音频由服务端预生成（/audio/quiz/*.mp3），Android WebView 不支持系统 TTS，只能走文件。
@@ -2137,6 +2140,7 @@
       idiom: { icon: '🀄', tag: '成语' },
       word: { icon: '🔤', tag: '英语单词' },
       wordcraft: { icon: '📝', tag: '识字组词' },
+      read: { icon: '📚', tag: '阅读理解' },
     };
     const ov = document.createElement('div');
     ov.className = 'qn-overlay';
@@ -2411,7 +2415,16 @@
     const head = q.hint ? esc(q.hint)
       : (r.type === 'math' ? `${r.grade} 年级口算`
         : r.type === 'word' ? `${r.grade} 年级英语单词`
-          : r.type === 'wordcraft' ? `${r.grade} 年级识字组词` : '');
+          : r.type === 'wordcraft' ? `${r.grade} 年级识字组词`
+            : r.type === 'read'
+              ? `${r.grade} 年级阅读${q.passage && q.passage.title ? ' · 《' + q.passage.title + '》' : ''}`
+              : '');
+    // 阅读理解：短文正文放在题干上方，可收起；折叠状态跨题保持（同一篇 5 题来回翻不会老弹开）
+    const psg = q.passage && q.passage.body ? q.passage : null;
+    const psgHTML = psg ? `<div class="qz-psg${QZ_PASSAGE_FOLD ? ' closed' : ''}" id="qz_psg">
+        <button type="button" class="qz-psg-h" id="qz_psg_t">📖「${esc(psg.title || '')}」<i>${QZ_PASSAGE_FOLD ? '展开原文' : '收起原文'}</i></button>
+        <div class="qz-psg-b">${esc(psg.body).replace(/\n/g, '<br>')}</div>
+      </div>` : '';
     box.innerHTML = `
       <div class="qz-play">
         <div class="qz-top">
@@ -2422,7 +2435,8 @@
         </div>
         <div class="qz-body">
           <div class="qz-src">${q.retest ? '<span class="qz-retest">错题复测</span>' : ''}${head}${q.audio ? '<button class="qz-replay" id="qz_audio">🔊 再听一遍</button>' : ''}</div>
-          <div class="qz-q${q.iq === 'meaning' ? ' qz-q-sent' : ''}">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
+          ${psgHTML}
+          <div class="qz-q${q.iq === 'meaning' ? ' qz-q-sent' : ''}${psg ? ' qz-q-read' : ''}">${isInput ? esc(q.prompt) : qzBlank(q.prompt)}</div>
           ${!isInput && q.note ? `<div class="qz-note"><span class="qz-note-k">释义</span>${esc(q.note)}</div>` : ''}
           ${r.type === 'word'
             ? (isInput
@@ -2438,7 +2452,7 @@
                    <div class="qz-helped-t">这题你按了「不会」</div>
                    <div class="qz-helped-a">正确答案：<b>${esc(hinfo.answer || '')}</b></div>
                  </div>`
-              : `<div class="qz-opts">${(q.options || []).map(o =>
+              : `<div class="qz-opts${psg ? ' one' : ''}">${(q.options || []).map(o =>
                   `<button class="qz-opt ${curAns === o ? 'on' : ''}${ck && curAns === o ? (ck.ok ? ' good' : ' bad') : ''}"
                     data-opt="${esc(o)}"${ck ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`}
           ${ck && !helped ? `<div class="qz-verdict ${ck.ok ? 'ok' : 'no'}">${ck.ok
@@ -2470,6 +2484,15 @@
     if (next) next.onclick = () => nextStep();
     const hb = document.getElementById('qz_help');
     if (hb) hb.onclick = () => qzAskHelp(box);
+    // 阅读理解：点标题展开/收起原文（同一篇的 5 题共用这个折叠状态）
+    const psgT = document.getElementById('qz_psg_t');
+    if (psgT) psgT.onclick = () => {
+      QZ_PASSAGE_FOLD = !QZ_PASSAGE_FOLD;
+      const wrap = document.getElementById('qz_psg');
+      if (wrap) wrap.classList.toggle('closed', QZ_PASSAGE_FOLD);
+      const tag = psgT.querySelector('i');
+      if (tag) tag.textContent = QZ_PASSAGE_FOLD ? '展开原文' : '收起原文';
+    };
     const vbtn = document.getElementById('qz_voice');
     if (vbtn) vbtn.onclick = () => {
       setVoiceMuted(!voiceMuted());

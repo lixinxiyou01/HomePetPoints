@@ -93,6 +93,9 @@ async function dropDraft(uid, type, day) {
 // 票据里的题面 → 下发给客户端的题目结构（与 /start 正常出题保持一致）
 function questionsFromPack(pack) {
   const qs = Array.isArray(pack.q) ? pack.q : [];
+  // 阅读理解：短文正文只在票据里存一份（ps），题目用 pid 引用，避免同一篇被复制 5 遍
+  const ps = Array.isArray(pack.ps) ? pack.ps : [];
+  const byId = new Map(ps.map((p) => [Number(p.id), p]));
   return qs.map((q, i) => {
     const kind = q.kind === 'input' ? 'input' : 'choice';
     const o = { idx: i, kind, prompt: String(q.prompt || '') };
@@ -101,6 +104,12 @@ function questionsFromPack(pack) {
       o.hint = q.hint || '';
       o.note = q.note || '';
       if (q.iq) o.iq = q.iq;
+      if (q.dim) o.dim = q.dim;
+      if (q.pid) {
+        const p = byId.get(Number(q.pid));
+        o.pid = Number(q.pid);
+        if (p) o.passage = { title: p.title || '', body: p.body || '' };
+      }
     }
     // 续答的卷子也要能播题干：音频按文本现查文件表（票据里不存，免得票据变大）
     const audio = audioOf(o.prompt, /^[A-Za-z]/.test(o.prompt) ? 'en' : 'zh');
@@ -223,10 +232,16 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
   await pool.execute('DELETE FROM quiz_draft WHERE user_id = ? AND biz_date < ?', [req.user.userId, prof.day]);
 
   // 错题优先：先把待复测的错题排进卷子前面（上限 retestMax，留出位置给新题）
+  // 阅读理解的错题暂不自动复测：复测得把整篇短文重新下发，票据会成倍变大；
+  // 先只记进错题本（家长能看到），后续再做「按 passage 重出正文」的复测。
   const retestMax = Math.max(0, Math.min(conf.total, Number(T.retestMax) || 0));
-  const reuse = await pendingWrong(req.user.userId, type, retestMax);
-  const built = await quiz.buildQuiz(type, prof.grade, reuse);
-  if (!built.total) return fail(res, Err.FAIL, '题库暂时没有题目，请联系家长');
+  const reuse = type === 'read' ? [] : await pendingWrong(req.user.userId, type, retestMax);
+  const built = await quiz.buildQuiz(type, prof.grade, reuse, { userId: req.user.userId, day: prof.day });
+  if (!built.total) {
+    return fail(res, Err.FAIL, type === 'read'
+      ? `这个年级（${prof.grade} 年级）还没有阅读理解题，等题库补上再来吧`
+      : '题库暂时没有题目，请联系家长');
+  }
   const token = quiz.seal({
     j: crypto.randomBytes(9).toString('base64url'),   // 本次题目唯一 id（防同题重复提交）
     v: quiz.FORMAT,                                  // 题面结构版本（续答时校验，旧版草稿自动作废）
@@ -238,17 +253,36 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
     a: built.answers,
     p: built.questions.map((q) => q.prompt),   // 题干随票据走，便于记录作答明细
     // 完整题面（含选项/释义/题型）：交卷时用它写错题本，复测/续答时原样重出
-    q: built.questions.map((q) => ({
+    q: built.questions.map((q, i) => ({
       kind: q.kind,
       prompt: q.prompt,
       options: q.options || null,
       hint: q.hint || '',
       note: q.note || '',
       iq: q.iq || '',                            // 成语题形态（fill / meaning）
+      pid: q.pid || 0,                           // 阅读理解：这篇短文的 id
+      dim: q.dim || '',                          // 阅读理解：考察维度
+      ex: (built.explains || [])[i] || '',        // 讲解（只进票据，答错/「不会」时才下发）
       retest: !!q.retest,
     })),
     pd: built.poemIds || [],                   // 诗词题对应的诗 id（「不会」时取全诗）
+    ps: built.passages || [],                  // 阅读理解的短文正文（每题用 pid 引用）
     exp: Date.now() + quiz.tokenMinutes() * 60 * 1000,
+  });
+  // 阅读理解的题组排重记录：出过的组 30 天内不再出（同一天两组已保证来自不同篇）
+  if (type === 'read' && Array.isArray(built.readSets)) {
+    for (const s of built.readSets) {
+      await pool.execute(
+        'INSERT INTO quiz_read_set_log (user_id, passage_id, set_no, biz_date) VALUES (?, ?, ?, ?)',
+        [req.user.userId, s.pid, s.setNo, prof.day]
+      );
+    }
+  }
+  const psById = new Map((built.passages || []).map((p) => [Number(p.id), p]));
+  const outQuestions = built.questions.map((q) => {
+    if (!q.pid) return q;
+    const p = psById.get(Number(q.pid));
+    return p ? Object.assign({}, q, { passage: { title: p.title || '', body: p.body || '' } }) : q;
   });
   return ok(res, {
     token,
@@ -258,7 +292,7 @@ router.post('/start', authenticate, asyncHandler(async (req, res) => {
     passLine: Math.min(T[type].pass, built.total),
     score: T[type].score,
     mode: T[type].mode,
-    questions: built.questions,
+    questions: outQuestions,
     retestCount: built.retestCount || 0,
     alreadyAwarded: (prof.today[type] || {}).awarded > 0,
   });
@@ -391,9 +425,19 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
     let fixedNow = 0;
     for (let i = 0; i < details.length; i++) {
       const d = details[i];
-      // 单词题的题干带随机挖空，按答案做去重键，避免同一个词在错题本里重复出现
-      const key = quiz.qkeyOf(type, type === 'word' ? String(d.answer) : d.prompt);
       const qi = qs[i] || {};
+      // 去重键（qkey）的取法：
+      //   单词题 → 用答案（题干带随机挖空，同一个词不该在错题本里出现两次）
+      //   阅读题 → 用「篇名|题干」：不同篇目的主旨题题干是同一句「第 1 段主要讲了什么？」，
+      //            只按题干会跨篇串题（两条错题被算成同一条）
+      //   其余   → 题干
+      const qTitle = type === 'read'
+        ? (((pack.ps || []).find((p) => Number(p.id) === Number(qi.pid)) || {}).title || '')
+        : '';
+      const key = quiz.qkeyOf(type,
+        type === 'word' ? String(d.answer)
+          : type === 'read' ? `${qTitle}|${d.prompt}`
+            : d.prompt);
       if (!d.ok) {
         const opts = Array.isArray(qi.options) ? JSON.stringify(qi.options) : null;
         await conn.execute(
@@ -414,7 +458,7 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
              last_wrong_at = NOW(),
              last_attempt_id = VALUES(last_attempt_id)`,
           [req.user.familyId, req.user.userId, type, key, d.prompt, String(d.answer),
-            opts, String(qi.hint || '').slice(0, 120), String(qi.note || '').slice(0, 255),
+            opts, String(qi.hint || '').slice(0, 120), String(qi.note || qi.ex || '').slice(0, 255),
             Array.isArray(pack.pd) && pack.pd[i] ? Number(pack.pd[i]) : null, ins.insertId]
         );
       } else {
@@ -498,7 +542,8 @@ router.post('/check', authenticate, asyncHandler(async (req, res) => {
     ok: okFlag,
     answer: answers[idx],
     hint: qi.hint || '',
-    note: qi.note || '',
+    // 阅读理解的依据在 ex 里（答题时不给，答错后才连同正确答案一起说明）
+    note: qi.note || qi.ex || '',
     last: idx === answers.length - 1,
   });
 }));
@@ -545,6 +590,22 @@ router.post('/help', authenticate, asyncHandler(async (req, res) => {
       title: '',
       author: '',
       explain: note ? `「${word}」：${note}` : `「${word}」：记住这个词的写法，下次就认得啦`,
+    });
+  }
+  // 阅读理解：「不会」时把原文、正确答案和依据一起给出来（依据存在票据的 ex 里）
+  if (type === 'read') {
+    const qi = qs[idx] || {};
+    const pid = Number(qi.pid) || 0;
+    const ps = Array.isArray(pack.ps) ? pack.ps : [];
+    const p = ps.find((x) => Number(x.id) === pid) || null;
+    return ok(res, {
+      idx,
+      type,
+      answer: answers[idx],
+      title: p ? (p.title || '') : '',
+      author: '',
+      explain: qi.ex || '',
+      passage: p ? { title: p.title || '', body: p.body || '' } : null,
     });
   }
   let row = null;

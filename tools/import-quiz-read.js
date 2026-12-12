@@ -27,6 +27,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'db', 'quiz-read');
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
+const PROD = args.includes('--prod');   // 直接导生产库（192.168.1.188:3366）
 const grades = args.filter((a) => /^[1-6]$/.test(a)).map(Number);
 const TARGET = grades.length ? grades : [1, 2, 3, 4, 5, 6];
 
@@ -118,7 +119,18 @@ function validate(grade, data) {
   console.log(`校验通过：${loads.length} 个年级 / ${totalP} 篇 / ${totalSet} 组 / ${totalQ} 题`);
   if (DRY) { console.log('dry-run：不写库'); process.exit(0); }
 
-  const pool = require('../server/db');
+  let pool;
+  if (PROD) {
+    // 生产库：独立连接，不走 server/db（那套永远指向本地）
+    const mysql = require('mysql2/promise');
+    pool = mysql.createPool({
+      host: '192.168.1.188', port: 3366, user: 'root', password: 'root',
+      database: 'homepet_points', charset: 'utf8mb4', timezone: '+08:00',
+    });
+    console.log('--- 目标：生产库 192.168.1.188:3366 ---');
+  } else {
+    pool = require('../server/db');
+  }
   const conn = await pool.getConnection();
   let insP = 0, insQ = 0;
   try {

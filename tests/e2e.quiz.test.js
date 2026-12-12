@@ -82,7 +82,7 @@ function solve(p) {
   const st = await api('GET', '/quiz/status', null, ct);
   check('status 正常', st.code === 0, st);
   check('年级取建档的 3', st.data.grade === 3, st.data && st.data.grade);
-  check('五类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft', st.data && st.data.types);
+  check('六类任务齐全', (st.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft,read', st.data && st.data.types);
   check('每项 5 分', (st.data.types || []).every((t) => t.score === 5), st.data && st.data.types);
   check('口算 10 题达标 9', st.data.types[0].total === 10 && st.data.types[0].pass === 9, st.data.types[0]);
   check('古诗接句 10 题达标 9', st.data.types[1].total === 10 && st.data.types[1].pass === 9 && st.data.types[1].name === '古诗接句', st.data.types[1]);
@@ -262,7 +262,7 @@ function solve(p) {
   const det = await api('GET', '/quiz/detail?childId=' + child.id, null, parentToken);
   check('明细有记录（口算 2 次 + 成语 1 次）', det.code === 0 && det.data.list.length === 3, det.data && det.data.list.length);
   check('明细含题干', !!(det.data.list[0].details[0] || {}).prompt, det.data.list[0].details[0]);
-  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft', det.data.types);
+  check('明细按题型给汇总', (det.data.types || []).map((t) => t.type).join(',') === 'math,poem,idiom,word,wordcraft,read', det.data.types);
   const dMath = (det.data.types || []).find((t) => t.type === 'math') || {};
   check('口算汇总练习 2 次、最佳 10/10', dMath.tries === 2 && dMath.best === 10 && dMath.total === 10, dMath);
   check('总次数与明细一致', det.data.attemptsTotal === 3 && det.data.truncated === false, [det.data.attemptsTotal, det.data.truncated]);
@@ -274,7 +274,7 @@ function solve(p) {
   const tabs = [...doc.querySelectorAll('.tabbar .tb-l')].map((x) => x.textContent);
   check('底部导航 5 项且含答题', tabs.length === 5 && tabs.includes('答题'), tabs);
   const qcards = doc.querySelectorAll('.qz-card');
-  check('五张任务卡', qcards.length === 5, qcards.length);
+  check('六张任务卡', qcards.length === 6, qcards.length);
   check('口算卡显示已得分', [...qcards].some((c) => /已得 5 分/.test(c.textContent)), [...qcards].map((c) => c.textContent));
   const go = doc.querySelector('.qz-go[data-qz="poem"]');
   check('有开始按钮', !!go);
@@ -395,9 +395,9 @@ function solve(p) {
   const qn = doc.querySelector('.qn-overlay');
   check('未做完时自动弹出今日任务提醒', !!qn, 'no .qn-overlay');
   const qnRows = qn ? qn.querySelectorAll('.qn-row') : [];
-  check('提醒列出五项任务', qnRows.length === 5, qnRows.length);
+  check('提醒列出六项任务', qnRows.length === 6, qnRows.length);
   check('已完成的项标记 ok', qn ? qn.querySelectorAll('.qn-row.ok').length === 1 : false, qn && qn.querySelectorAll('.qn-row.ok').length);
-  check('提醒文案含剩余数量', qn ? /还差\s*4\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
+  check('提醒文案含剩余数量', qn ? /还差\s*5\s*个任务/.test(qn.textContent) : false, qn && qn.querySelector('.qn-title').textContent);
   const goBtn = doc.querySelector('.qn-go');
   check('提醒有「去答题」按钮', !!goBtn);
   check('提醒带宠物立绘或降级爪印', !!(qn && qn.querySelector('.qn-pet')));
