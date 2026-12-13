@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS quiz_poem (
   KEY idx_grade (enabled, grade)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='小学必背古诗库（75 首 ∪ 80 首 + 教材增补）';
 INSERT INTO quiz_poem (title, author, grade, content, line_count, enabled) VALUES
-('江南', '汉乐府', 1, '江南可采莲，莲叶何田田。', 2, 1),
+('江南', '汉乐府', 1, '江南可采莲，莲叶何田田。\n鱼戏莲叶间。\n鱼戏莲叶东，鱼戏莲叶西。\n鱼戏莲叶南，鱼戏莲叶北。', 2, 1),
 ('长歌行', '汉乐府', 4, '青青园中葵，朝露待日晞。\n阳春布德泽，万物生光辉。\n常恐秋节至，焜黄华叶衰。\n百川东到海，何时复西归？\n少壮不努力，老大徒伤悲。', 10, 1),
 ('敕勒歌', '北朝民歌', 2, '敕勒川，阴山下。\n天似穹庐，笼盖四野。\n天苍苍，野茫茫，风吹草低见牛羊。', 7, 1),
 ('咏鹅', '骆宾王', 1, '鹅，鹅，鹅，曲项向天歌。\n白毛浮绿水，红掌拨清波。', 6, 1),

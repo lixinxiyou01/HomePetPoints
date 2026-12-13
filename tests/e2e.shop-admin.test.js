@@ -66,7 +66,7 @@ function renderPage(hash, session) {
   // --- 1. 管理列表与权限 ---
   console.log('\n[1] 管理列表与权限');
   const admin = (await api('GET', '/items/admin', null, pt)).data;
-  check('管理列表返回 26 件道具', admin.length === 26, admin.length);
+  check('管理列表返回 27 件道具', admin.length === 27, admin.length);
   const carrot = admin.find(i => i.code === 'carrot');
   check('带全局默认价且未自定义', carrot.price === carrot.base_price && carrot.price === 3 && !carrot.customized,
     JSON.stringify({ price: carrot.price, base: carrot.base_price, customized: carrot.customized }));
@@ -135,7 +135,7 @@ function renderPage(hash, session) {
   await api('PATCH', '/items/admin/' + carrot.id, { enabled: false }, pt);
   const afterOff = (await api('GET', '/items', null, login.token)).data;
   check('孩子商城不再显示', !afterOff.find(i => i.code === 'carrot'), afterOff.length);
-  check('商城剩 25 件', afterOff.length === 25, afterOff.length);
+  check('商城剩 26 件', afterOff.length === 26, afterOff.length);
   const buyOff = await api('POST', '/items/' + carrot.id + '/buy', { idempotencyKey: 'saoff' + ts }, login.token);
   check('下架后购买被拒', buyOff.code !== 0, buyOff.msg);
   const adminOff = (await api('GET', '/items/admin', null, pt)).data.find(i => i.code === 'carrot');
@@ -182,8 +182,8 @@ function renderPage(hash, session) {
   const screen = doc.getElementById('screen');
   check('页面标题为商城管理', /商城管理/.test(doc.querySelector('.topbar-title') ? doc.querySelector('.topbar-title').textContent : ''),
     doc.querySelector('.topbar-title') && doc.querySelector('.topbar-title').textContent);
-  check('渲染 26 行道具', doc.querySelectorAll('[data-sa-edit]').length === 26, doc.querySelectorAll('[data-sa-edit]').length);
-  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-toggle]').length === 26);
+  check('渲染 27 行道具', doc.querySelectorAll('[data-sa-edit]').length === 27, doc.querySelectorAll('[data-sa-edit]').length);
+  check('每行都有上下架按钮', doc.querySelectorAll('[data-sa-toggle]').length === 27);
   check('有分类筛选 7 项（含宠物）', doc.querySelectorAll('[data-sa-cat]').length === 7,
     doc.querySelectorAll('[data-sa-cat]').length);
   check('有宠物分类按钮', !!doc.querySelector('[data-sa-cat="pet"]'));
@@ -197,7 +197,7 @@ function renderPage(hash, session) {
   doc.getElementById('modal').classList.add('hidden');
   const wearTab = doc.querySelector('[data-sa-cat="wear"]');
   wearTab.click(); await sleep(60);
-  check('筛选装扮后只剩 6 行', doc.querySelectorAll('[data-sa-edit]').length === 6, doc.querySelectorAll('[data-sa-edit]').length);
+  check('筛选装扮后只剩 7 行', doc.querySelectorAll('[data-sa-edit]').length === 7, doc.querySelectorAll('[data-sa-edit]').length);
   check('无脚本错误', errs.length === 0, errs.join(' | '));
   w.close();
 

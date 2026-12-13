@@ -109,6 +109,7 @@ VALUES
   ('suit_christmas', '圣诞节日装', 'wear', 'body',  75,  'rare',   'suit_christmas', NULL, '圣诞帽+雪花毛衣+条纹围巾+红手套，节日氛围拉满',   1, 1),
   ('suit_astronaut', '宇航服',     'wear', 'body', 100,  'epic',   'suit_astronaut', NULL, '玻璃头盔+控制板，全副武装',                  1, 1),
   ('suit_princess',  '梦幻公主裙', 'wear', 'body', 100,  'epic',   'suit_princess',  NULL, '皇冠+渐层纱裙+星星魔法棒，一秒变公主',        1, 1),
+  ('suit_hanfu',     '古风汉服',   'wear', 'body',  50,  'common', 'suit_hanfu',     NULL, '交领右衽+宽袖腰封+云纹刺绣，男款月白长袍、女款粉襦裙', 1, 1),
   -- 外观 ------------------------------------------------------
   ('dye',         '染色剂',     'appearance', NULL,  20,  'rare',   'dye',         '{"color": 1}',                        '解锁一种宠物配色',             1, 1)
 ON DUPLICATE KEY UPDATE
