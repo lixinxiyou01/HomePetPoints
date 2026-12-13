@@ -47,6 +47,8 @@ async function renderPage(token, user, family, hash, seed, opts = {}) {
   w.HTMLMediaElement.prototype.pause = function () {};
   w.eval(ZODIAC);
   w.eval(APP);
+  // 解析弹窗默认要读够 10s 才能关；本用例测的是别的行为，倒计时另有专门用例，这里置 0
+  w.HPP_UI = { qzExplainLockMs: 0 };
   await sleep(1400);
   return { w, doc: w.document, errs, audioPlays };
 }

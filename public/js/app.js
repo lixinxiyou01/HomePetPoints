@@ -197,20 +197,47 @@
       host.addEventListener('change', clear, true);
     }
   }
+  // 弹窗按钮倒计时：解析类弹窗要等孩子读一遍（默认 10s）才允许关闭/进下一题
+  let modalTimers = [];
+  function clearModalTimers() { modalTimers.forEach((t) => clearInterval(t)); modalTimers = []; }
+  const qzExplainLockMs = () => {
+    const v = Number(window.HPP_UI && window.HPP_UI.qzExplainLockMs);
+    return Number.isFinite(v) && v >= 0 ? v : 10000;
+  };
   function modal({ title, body, actions }) {
+    clearModalTimers();
     const mask = document.getElementById('modal');
     document.getElementById('modal-title').innerHTML = title || '';
     document.getElementById('modal-body').innerHTML = body || '';
     const act = document.getElementById('modal-actions'); act.innerHTML = '';
     (actions || []).forEach(a => {
       const b = document.createElement('button');
-      b.className = 'btn ' + (a.cls || 'btn-ghost'); b.textContent = a.label;
-      b.onclick = () => { if (a.onClick) a.onClick(); if (a.close !== false) closeModal(); };
+      b.className = 'btn ' + (a.cls || 'btn-ghost');
+      const label = a.label;
+      b.textContent = label;
+      b.onclick = () => { if (b.disabled) return; if (a.onClick) a.onClick(); if (a.close !== false) closeModal(); };
+      const wait = Math.max(0, Number(a.delay) || 0);
+      if (wait > 0) {
+        let left = Math.ceil(wait / 1000);
+        b.disabled = true; b.classList.add('is-wait'); b.setAttribute('aria-disabled', 'true');
+        b.textContent = `${label}（${left}s）`;
+        const t = setInterval(() => {
+          left -= 1;
+          if (left <= 0) {
+            clearInterval(t);
+            b.disabled = false; b.classList.remove('is-wait'); b.removeAttribute('aria-disabled');
+            b.textContent = label;
+          } else {
+            b.textContent = `${label}（${left}s）`;
+          }
+        }, 1000);
+        modalTimers.push(t);
+      }
       act.appendChild(b);
     });
     mask.classList.remove('hidden');
   }
-  function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+  function closeModal() { clearModalTimers(); document.getElementById('modal').classList.add('hidden'); }
   async function confirmDialog(title, text) {
     return new Promise(res => {
       modal({ title, body: '<div class="modal-body">' + esc(text) + '</div>', actions: [
@@ -2382,6 +2409,7 @@
       cur: d.resumed ? Math.min(Number(d.cur) || 0, Math.max(0, qs.length - 1)) : 0,
       resumed: !!d.resumed,
       submitting: false,
+      lockNext: false,          // 答错/「不会」的解析弹窗开着：禁止翻到下一题
       result: null,
     };
     if (!qzRun.total) { showError('题库暂时没有题目'); childQuiz(box); return; }
@@ -2526,6 +2554,7 @@
     };
 
     function advance() {
+      if (r.lockNext) return;          // 解析弹窗还开着（或没读够），不许往后翻
       if (r.cur < r.total - 1) { r.cur++; saveQuizProgress(); drawQuizPlay(box); }
       else submitQuiz(box);
     }
@@ -2573,8 +2602,10 @@
     setTimeout(() => { if (fx.parentNode) fx.parentNode.removeChild(fx); done(); }, 1080);
   }
 
-  // 答错了：弹窗给正确答案，点「记住了」才进下一题
+  // 答错了：弹窗给正确答案，读够 10s 才能点「记住了」进下一题
   function showWrongModal(res, done) {
+    const r = qzRun;
+    if (r) r.lockNext = true;          // 期间按 Enter / 点选项都不许跳到下一题
     modal({
       title: ' ',
       body: `<div class="qzfx-bad">
@@ -2589,7 +2620,8 @@
         label: '记住了',
         cls: 'btn-primary',
         close: false,
-        onClick: () => { closeModal(); done(); },
+        delay: qzExplainLockMs(),
+        onClick: () => { if (r) r.lockNext = false; closeModal(); done(); },
       }],
     });
   }
@@ -2607,6 +2639,7 @@
     r.answers[idx] = '__HELP__';     // 服务端会判为错，等于「这题不会」
     r.helpInfo[idx] = d;
     r.checked[idx] = { ok: false, answer: d.answer, helped: true };
+    r.lockNext = true;               // 解析没读完不许跳下一题（按 Enter 也不行）
     saveQuizProgress();
     const head = d.type === 'poem'
       ? `《${d.title || ''}》${d.author || ''}`
@@ -2624,7 +2657,9 @@
         label: idx === r.total - 1 ? '交卷' : '下一题',
         cls: 'btn-primary',
         close: false,
+        delay: qzExplainLockMs(),
         onClick: () => {
+          r.lockNext = false;
           closeModal();
           if (r.cur < r.total - 1) { r.cur++; drawQuizPlay(box); }
           else submitQuiz(box);

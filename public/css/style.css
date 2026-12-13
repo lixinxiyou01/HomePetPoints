@@ -71,6 +71,9 @@ body {
 .btn-block { width: 100%; }
 .btn .ni { width: 18px; height: 18px; flex-shrink: 0; }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+/* 解析弹窗按钮的等待态：读够设定秒数前禁用，显示倒计时 */
+.btn.is-wait { opacity: .55; cursor: default; box-shadow: none; }
+.modal-actions .btn { white-space: nowrap; }
 
 .card {
   background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
