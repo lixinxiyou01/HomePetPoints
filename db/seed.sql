@@ -166,7 +166,7 @@ VALUES
   ('pet_collector','宠物收藏家', 'collect',  'pet_count',
    '{"tiers":[3,6,10]}',                  '拥有的宠物数量达到目标',         17, 1),
   ('suit_collector','套装收藏家', 'collect', 'wear_owned',
-   '{"tiers":[2,4,6]}',                   '收集不同套装的数量达到目标',     18, 1)
+   '{"tiers":[2,4,7]}',                   '收集不同套装的数量达到目标',     18, 1)
 ON DUPLICATE KEY UPDATE
   name        = VALUES(name),
   category    = VALUES(category),

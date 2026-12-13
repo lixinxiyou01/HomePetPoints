@@ -13,7 +13,7 @@ VALUES
   ('cleaner',          '清洁小能手', 'pet',     'pet_action',          '{"action":"clean","tiers":[30,120,300]}','给宠物清洁累计次数达到目标',     15, 1),
   ('player',           '陪玩达人',   'pet',     'pet_action',          '{"action":"play","tiers":[30,120,300]}', '陪宠物玩耍累计次数达到目标',     16, 1),
   ('pet_collector',    '宠物收藏家', 'collect', 'pet_count',           '{"tiers":[3,6,10]}',                     '拥有的宠物数量达到目标',         17, 1),
-  ('suit_collector',   '套装收藏家', 'collect', 'wear_owned',          '{"tiers":[2,4,6]}',                      '收集不同套装的数量达到目标',     18, 1)
+  ('suit_collector',   '套装收藏家', 'collect', 'wear_owned',          '{"tiers":[2,4,7]}',                      '收集不同套装的数量达到目标',     18, 1)
 ON DUPLICATE KEY UPDATE
   name        = VALUES(name),
   category    = VALUES(category),
