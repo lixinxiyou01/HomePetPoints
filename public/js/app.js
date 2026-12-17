@@ -2815,34 +2815,58 @@
     }
   }, true);
 
-  // 切换培养宠物弹窗：九宫格缩略卡，点选即切换（原宠物留在列表随时换回）
-  function openPetSwitchModal(pets, box) {
+  // 当前「查看」的宠物 id（默认看 pets[0]）。
+  // 满级宠物退出培养位后不能再设为 is_active，但它还得能点开看、换装、改名，
+  // 所以单独记一个查看态，只影响渲染，不碰培养位（is_active 仍只由未满级宠物占用）。
+  let petViewId = 0;
+
+  // 切换宠物弹窗：九宫格缩略卡
+  //  · 点未满级的 → 切到培养位并查看它
+  //  · 点满级的   → 只切换「查看」，不调 /active（不占培养位，但能给它换装）
+  function openPetSwitchModal(pets, box, curPetId) {
     modal({
-      title: '切换培养宠物',
+      title: '切换宠物',
       body: `<div class="ps-grid">${pets.map(p => {
         const sp = (p.template && p.template.species) || 'rat';
         const stg = (p.stage && p.stage.stage) || 1;
         const psk = suitKeyOf(p.equipment);
         const on = p.is_active === 1;
         const max = Number(p.level) >= 10;
-        return `<button type="button" class="ps-item ${on ? 'on' : ''}${max ? ' maxed' : ''}" data-switch="${p.id}"${on ? ' aria-current="true"' : ''}${max ? ' disabled aria-disabled="true" title="已满级，不能再培养"' : ''}>
+        const viewing = p.id === curPetId;
+        return `<button type="button" class="ps-item${on ? ' on' : ''}${max ? ' maxed' : ''}${viewing ? ' viewing' : ''}" data-switch="${p.id}"${(on || viewing) ? ' aria-current="true"' : ''}${max ? ' title="已满级，可点开查看和换装（不占用培养位）"' : ''}>
           <span class="ps-thumb"><img class="ps-img tpl-3d" src="${psk ? suitArt(sp, stg, psk.key) + '.png' : petArt(sp, stg) + '@256.png'}" data-species="${esc(sp)}" data-stage="${stg}" alt="" draggable="false" /></span>
           <span class="ps-name">${esc(p.pet_name)}</span>
           <span class="ps-lv">Lv.${p.level}</span>
           ${max ? '<span class="ps-rest ps-rest-max">已满级</span>' : (on ? '<span class="ps-rest ps-rest-on">培养中</span>' : '<span class="ps-rest">休息中</span>')}
         </button>`;
       }).join('')}</div>
-      <div class="hint" style="margin-top:10px">点一只宠物开始培养。没在培养的宠物在休息，饱食、心情、清洁都不会下降；满级宠物不用再培养，也不会掉状态。</div>`,
+      <div class="hint" style="margin-top:10px">点没满级的宠物开始培养（同时只有一只在培养，休息中的状态不会下降）；点满级宠物只是「查看」，可以给它换装、改名字，不占用培养位。</div>`,
       actions: [{ label: '关闭', cls: 'btn-ghost' }],
     });
     $all('[data-switch]').forEach(el => el.onclick = async () => {
       const id = Number(el.dataset.switch);
-      if (el.classList.contains('on') || el.classList.contains('busy') || el.disabled) return;
+      const p = pets.find(x => x.id === id);
+      if (!p || el.classList.contains('busy')) return;
+      // 满级：只切「查看」，不调 /active —— 它不能占培养位
+      if (Number(p.level) >= 10) {
+        petViewId = id;
+        closeModal();
+        childPet(box);
+        return;
+      }
+      // 已经在培养中的那只：直接查看它，不需要再切
+      if (Number(p.is_active) === 1) {
+        petViewId = id;
+        closeModal();
+        childPet(box);
+        return;
+      }
       el.classList.add('busy');
       try {
         await api('/pets/' + id + '/active', 'PATCH');
+        petViewId = id;
         closeModal();
-        toast('已切换到 ' + el.querySelector('.ps-name').textContent);
+        toast('已切换到 ' + p.pet_name);
         childPet(box);
       } catch (e) {
         el.classList.remove('busy');
@@ -2901,7 +2925,7 @@
     try { inv = await api('/items/inventory'); } catch (e) { showError(e.message); return; }
     const list = inv.filter(i => i.category === 'wear' && i.qty > 0);
     if (!list.length) {
-      const yes = await confirmDialog('背包里没有套装', '商城「装扮」里有五套套装（学院学生装 / 冬日毛线装 / 星辉英雄装 / 圣诞节日装 / 宇航服），去挑一套？');
+      const yes = await confirmDialog('背包里没有套装', '商城「装扮」里有七套套装（冬日毛线装 / 学院学生装 / 星辉英雄装 / 圣诞节日装 / 宇航服 / 梦幻公主裙 / 古风汉服），去挑一套？');
       if (yes) navTo('#/c/shop');
       return;
     }
@@ -2970,7 +2994,7 @@
     try {
       const pets = await api('/pets/mine');
       if (!pets.length) { await renderFirstPick(box); return; }
-      const pet = pets[0];
+      const pet = pets.find(p => p.id === petViewId) || pets[0];
       const petActive = pet.is_active === 1;
       const petMax = Number(pet.level) >= 10;
       let inv = [];
@@ -3004,7 +3028,7 @@
         </div>
         <div class="hint" style="text-align:center;margin:-4px 0 14px">${petActive
           ? '每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍消耗道具，对应状态已满时用不了'
-          : (petMax ? '这只宠物已经满级，不用再培养了，也不会再消耗状态；想继续养别的宠物就换一只' : '这只宠物在休息，状态不会下降；先开始培养，才能抚摸、喂食、清洁、玩耍')}</div>
+          : (petMax ? '这只宠物已经满级，不用再培养了，状态也不会再下降；可以继续给它换装、改名字，想养别的就换一只' : '这只宠物在休息，状态不会下降；先开始培养，才能抚摸、喂食、清洁、玩耍')}</div>
         <div class="pet-card">
           ${petCardHTML(pet)}
         </div>
@@ -3017,7 +3041,7 @@
       const startBtn = document.getElementById('btn_start_cultivate');
       if (startBtn) startBtn.onclick = async () => {
         if (petMax) {
-          if (pets.length > 1) openPetSwitchModal(pets, box);
+          if (pets.length > 1) openPetSwitchModal(pets, box, pet.id);
           else toast('这只已经满级啦，去商城再领养一只继续培养吧');
           return;
         }
@@ -3029,7 +3053,7 @@
       };
       // 切换培养宠物：场景右上角按钮 → 弹窗九宫格（同一时间只有一只 is_active）
       const swBtn = document.getElementById('btn_switch_pet');
-      if (swBtn) swBtn.onclick = () => openPetSwitchModal(pets, box);
+      if (swBtn) swBtn.onclick = () => openPetSwitchModal(pets, box, pet.id);
       // 更换套装：场景左上角按钮 → 已穿则询问脱下，未穿则从背包挑选
       const suitBtn = document.getElementById('btn_suit');
       if (suitBtn) suitBtn.onclick = () => openSuitModal(pet, box);
@@ -3818,14 +3842,12 @@
         const action = b.dataset.cat === 'food' ? 'feed' : b.dataset.cat === 'clean' ? 'clean' : 'play';
         handleInteract(box, pet, action, Number(b.dataset.consume));
       });
-      // 装扮类可直接给正在培养的宠物穿上
+      // 装扮类可直接给当前场景里的这只宠物穿上（满级宠物也能换装，不受培养位限制）
       root.querySelectorAll('[data-wear]').forEach(b => b.onclick = async () => {
+        if (!pet) { popup('先领养一只宠物'); return; }
         try {
-          const ps = await api('/pets/mine');
-          const act = ps.find(p => p.is_active === 1) || ps[0];
-          if (!act) { popup('先领养一只宠物'); return; }
-          await api('/pets/' + act.id + '/equip', 'POST', { itemId: Number(b.dataset.wear) });
-          toast('已穿在「' + act.pet_name + '」身上');
+          await api('/pets/' + pet.id + '/equip', 'POST', { itemId: Number(b.dataset.wear) });
+          toast('已穿在「' + pet.pet_name + '」身上');
           childPet(box);
         } catch (e) { showError(e.message); }
       });

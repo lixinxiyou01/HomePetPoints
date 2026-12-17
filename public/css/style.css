@@ -886,10 +886,15 @@ input.invalid, select.invalid {
 .ps-item:active { transform: scale(.97); }
 .ps-item.on { border-color: var(--primary); background: #fff6f2; box-shadow: 0 8px 18px rgba(255, 110, 80, .18); }
 .ps-item.busy { opacity: .55; pointer-events: none; }
-/* 满级宠物：不能再设为培养中，置灰且不可点 */
-.ps-item.maxed { opacity: .62; cursor: not-allowed; background: #f3f4f7; }
-.ps-item.maxed:hover { transform: none; }
-.ps-item.maxed .ps-img { filter: saturate(.75); }
+/* 满级宠物：不能设为培养中，但可以点开「查看」——换装/染色/改名都还能做，只是不占培养位 */
+.ps-item.maxed { opacity: .92; background: #f3f4f7; }
+.ps-item.maxed .ps-img { filter: saturate(.85); }
+/* 当前正在查看的那只（满级宠物被点开时它不在培养位，用紫色描边和橙色「培养中」区分） */
+.ps-item.viewing { border-color: #7a5cc8; background: #f7f4ff; box-shadow: 0 8px 18px rgba(122, 92, 200, .18); }
+.ps-item.viewing .ps-lv { color: #5b3fa8; }
+/* 既是培养中又是当前查看 → 保持橙色主色 */
+.ps-item.on.viewing { border-color: var(--primary); background: #fff6f2; box-shadow: 0 8px 18px rgba(255, 110, 80, .18); }
+.ps-item.on.viewing .ps-lv { color: var(--primary-d); }
 .ps-thumb { width: 58px; height: 58px; display: flex; align-items: center; justify-content: center; }
 .ps-thumb .ps-img, .ps-thumb .zs-svg { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ps-name { font-size: 12px; font-weight: 800; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

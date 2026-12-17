@@ -92,7 +92,7 @@ async function api(method, p, body, token) {
   swBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await sleep(200);
   check('弹窗打开且标题正确', !doc.getElementById('modal').classList.contains('hidden')
-    && doc.getElementById('modal-title').textContent.includes('切换培养宠物'),
+    && doc.getElementById('modal-title').textContent.includes('切换宠物'),
     doc.getElementById('modal-title').textContent);
   const items = doc.querySelectorAll('#modal-body .ps-item');
   check('弹窗内切换项数量 = 宠物数', items.length === 2, items.length);
@@ -168,10 +168,38 @@ async function api(method, p, body, token) {
       await sleep(200);
       const maxItem = dMax.querySelector('#modal-body .ps-item.maxed');
       check('弹窗把满级宠物标成「已满级」', !!maxItem && /已满级/.test(maxItem.textContent), maxItem && maxItem.textContent);
-      check('满级项禁用不可点', !!maxItem && maxItem.disabled && maxItem.getAttribute('aria-disabled') === 'true',
-        maxItem && [maxItem.disabled, maxItem.getAttribute('aria-disabled')]);
       check('弹窗里只有 1 只满级', dMax.querySelectorAll('#modal-body .ps-item.maxed').length === 1,
         dMax.querySelectorAll('#modal-body .ps-item.maxed').length);
+      // 满级宠物不能设为培养，但必须还能点开「查看」——否则退位后连换装都进不去
+      check('满级项提示可点开查看', !!maxItem && /查看/.test(maxItem.getAttribute('title') || ''), maxItem && maxItem.getAttribute('title'));
+      check('弹窗说明里写明满级可查看/换装', /查看/.test(dMax.querySelector('#modal-body .hint').textContent) && /换装/.test(dMax.querySelector('#modal-body .hint').textContent), (dMax.querySelector('#modal-body .hint') || {}).textContent);
+      check('满级项不再禁用', !!maxItem && !maxItem.disabled && !maxItem.hasAttribute('aria-disabled'),
+        maxItem && [maxItem.disabled, maxItem.getAttribute('aria-disabled')]);
+      const maxName = maxItem ? maxItem.querySelector('.ps-name').textContent.trim() : '';
+      if (maxItem) maxItem.dispatchEvent(new wMax.MouseEvent('click', { bubbles: true }));
+      await sleep(900);
+      check('点满级项后主舞台显示它', ((dMax.querySelector('.pet-name') || {}).textContent || '').includes(maxName),
+        maxName + ' / ' + ((dMax.querySelector('.pet-name') || {}).textContent || ''));
+      check('点满级项后弹窗关闭', dMax.getElementById('modal').classList.contains('hidden'));
+      // 再打开弹窗：被查看的满级项应带 viewing 高亮，而且 .on（培养中）仍然一个都没有
+      const swAgain = dMax.getElementById('btn_switch_pet');
+      if (swAgain) {
+        swAgain.dispatchEvent(new wMax.MouseEvent('click', { bubbles: true }));
+        await sleep(300);
+        const mv = dMax.querySelector('#modal-body .ps-item.maxed.viewing');
+        check('重开弹窗，满级项带查看高亮', !!mv && mv.querySelector('.ps-name').textContent.trim() === maxName, maxName);
+        check('查看满级不算培养中（.on 仍为 0）', dMax.querySelectorAll('#modal-body .ps-item.on').length === 0,
+          dMax.querySelectorAll('#modal-body .ps-item.on').length);
+        const closeBtn = dMax.querySelector('#modal-actions .btn');
+        if (closeBtn) closeBtn.click();
+        await sleep(150);
+      }
+      const afterView = (await api('GET', '/pets/mine', null, login.token)).data;
+      check('查看满级宠物不占培养位', afterView.filter((p) => p.is_active === 1).length === 0,
+        afterView.map((p) => p.is_active));
+      check('查看满级宠物仍能换装', !!dMax.getElementById('btn_suit'));
+      check('查看满级宠物不显示互动按钮', dMax.querySelectorAll('.pet-scene .scene-acts [data-act]').length === 0,
+        dMax.querySelectorAll('.pet-scene .scene-acts [data-act]').length);
     }
     wMax.close();
 
