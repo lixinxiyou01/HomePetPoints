@@ -111,10 +111,89 @@
     if (s === null || s === undefined) return '';
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+  // ---------------- 音效（WebAudio 合成，不依赖音频文件） ----------------
+  // 学生端：点击按钮 / 提示提醒 / 答题对错 / 升级徽章都有声音；家长端不响。
+  // 单个 AudioContext 复用；不支持的环境（如 jsdom、老内核）静默降级，不影响任何功能。
+  // 开关存 localStorage（hpp_sfx='0' 关闭），入口在孩子端「我的」页。
+  const SFX = (() => {
+    const KEY = 'hpp_sfx';
+    let ctx = null;
+    let master = null;
+    function enabled() {
+      try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; }
+    }
+    function setEnabled(v) {
+      try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {}
+    }
+    function isChild() {
+      try {
+        if (store.user && store.user.role) return store.user.role === 'child';
+        // 未登录时：停在孩子登录页（家庭码 + 数字键盘）也算学生端，家长登录页不响
+        const tab = document.querySelector('.auth-tabs .tab.active');
+        return !!(tab && tab.getAttribute('data-m') === 'child');
+      } catch (e) { return false; }
+    }
+    function ensure() {
+      if (ctx) return ctx;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.45;
+        master.connect(ctx.destination);
+      } catch (e) { ctx = null; master = null; }
+      return ctx;
+    }
+    // 音效库：f=频率(Hz)、t=起始(秒)、d=时长、v=音量、type=波形、to=滑音终点
+    const BANK = {
+      tap:     [{ f: 660, d: 0.045, v: 0.03, type: 'sine' }],
+      select:  [{ f: 880, d: 0.07, v: 0.055, type: 'triangle' }],
+      toast:   [{ f: 660, d: 0.08, v: 0.06, type: 'triangle' }, { f: 880, t: 0.065, d: 0.11, v: 0.05, type: 'triangle' }],
+      prompt:  [{ f: 523, d: 0.09, v: 0.06, type: 'triangle' }, { f: 784, t: 0.09, d: 0.16, v: 0.06, type: 'triangle' }],
+      remind:  [{ f: 880, d: 0.11, v: 0.07, type: 'sine' }, { f: 880, t: 0.17, d: 0.11, v: 0.07, type: 'sine' }],
+      error:   [{ f: 330, d: 0.12, v: 0.075, type: 'sawtooth', to: 247 }, { f: 247, t: 0.11, d: 0.18, v: 0.06, type: 'sawtooth', to: 196 }],
+      correct: [{ f: 784, d: 0.09, v: 0.085, type: 'triangle' }, { f: 1046, t: 0.08, d: 0.12, v: 0.085, type: 'triangle' }, { f: 1318, t: 0.17, d: 0.22, v: 0.07, type: 'sine' }],
+      wrong:   [{ f: 392, d: 0.13, v: 0.075, type: 'sawtooth', to: 262 }, { f: 262, t: 0.13, d: 0.24, v: 0.065, type: 'sawtooth', to: 196 }],
+      coin:    [{ f: 988, d: 0.06, v: 0.06, type: 'square' }, { f: 1318, t: 0.055, d: 0.16, v: 0.05, type: 'square' }],
+      levelup: [{ f: 523, d: 0.11, v: 0.075, type: 'triangle' }, { f: 659, t: 0.1, d: 0.11, v: 0.075, type: 'triangle' }, { f: 784, t: 0.2, d: 0.12, v: 0.08, type: 'triangle' }, { f: 1046, t: 0.31, d: 0.32, v: 0.085, type: 'sine' }],
+      achieve: [{ f: 523, d: 0.13, v: 0.07, type: 'sine' }, { f: 659, t: 0.1, d: 0.13, v: 0.07, type: 'sine' }, { f: 784, t: 0.2, d: 0.13, v: 0.075, type: 'sine' }, { f: 1046, t: 0.3, d: 0.34, v: 0.08, type: 'sine' }, { f: 1568, t: 0.3, d: 0.3, v: 0.03, type: 'sine' }],
+      win:     [{ f: 523, d: 0.1, v: 0.07, type: 'triangle' }, { f: 659, t: 0.09, d: 0.1, v: 0.07, type: 'triangle' }, { f: 784, t: 0.18, d: 0.1, v: 0.075, type: 'triangle' }, { f: 1046, t: 0.27, d: 0.16, v: 0.08, type: 'triangle' }, { f: 1318, t: 0.4, d: 0.3, v: 0.075, type: 'sine' }],
+      fail:    [{ f: 523, d: 0.14, v: 0.06, type: 'triangle' }, { f: 392, t: 0.14, d: 0.22, v: 0.06, type: 'triangle' }],
+    };
+    function play(name) {
+      if (!isChild() || !enabled()) return;
+      const c = ensure();
+      if (!c) return;
+      try { if (c.state === 'suspended') c.resume(); } catch (e) {}
+      const seq = BANK[name];
+      if (!seq) return;
+      const t0 = (c.currentTime || 0) + 0.01;
+      seq.forEach((n) => {
+        try {
+          const osc = c.createOscillator();
+          const g = c.createGain();
+          const st = t0 + (n.t || 0);
+          const dur = n.d || 0.1;
+          osc.type = n.type || 'sine';
+          osc.frequency.setValueAtTime(n.f, st);
+          if (n.to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, n.to), st + dur);
+          g.gain.setValueAtTime(0.0001, st);
+          g.gain.exponentialRampToValueAtTime(n.v || 0.05, st + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+          osc.connect(g); g.connect(master);
+          osc.start(st); osc.stop(st + dur + 0.03);
+        } catch (e) { /* 单个音符失败不影响其它 */ }
+      });
+    }
+    return { play, enabled, setEnabled, toggle() { const v = !enabled(); setEnabled(v); return v; } };
+  })();
+
   // 统一错误出口：凡是「背包里没有 XX，请先去商城购买」类错误，升级为带「关闭 / 去购买」的弹窗；
   // 弹窗内发生的错误就地提示（不覆盖当前弹窗），其余走弹窗提醒
   function showError(msg) {
     if (/请先去商城购买|先去商城买|商城购买/.test(String(msg || ''))) {
+      SFX.play('error');
       modal({
         title: '缺少道具',
         body: '<div class="modal-body">' + esc(msg) + '</div>',
@@ -127,12 +206,13 @@
     }
     // 正在弹窗里提交（改名 / 添加成员 / 规则编辑 …）→ 直接把错误显示在弹窗内
     if (document.querySelector('#modal:not(.hidden)')) { formError(msg); return; }
-    popup(msg);
+    popup(msg, 'error');
   }
   // 轻提示：底部胶囊，自动消失。只用于纯状态反馈（切换宠物 / 已保存 / 已脱下 …）
   function toast(msg, ms) {
     const t = document.getElementById('toast');
     if (!t) return;
+    SFX.play('toast');
     clearTimeout(toast._t);
     t.classList.remove('popup');
     t.textContent = msg;
@@ -142,9 +222,11 @@
     toast._t = setTimeout(() => t.classList.remove('show'), ms || 2200);
   }
   // 弹窗提醒：有后续操作 / 需要用户知晓时用；居中卡片，点击任意处关闭
-  function popup(msg) {
+  // sfx 可选：默认提醒音 'prompt'，错误类传 'error'
+  function popup(msg, sfx) {
     const t = document.getElementById('toast');
     if (!t) return;
+    SFX.play(sfx || 'prompt');
     clearTimeout(toast._t);
     t.classList.add('popup');
     t.textContent = msg;
@@ -181,6 +263,7 @@
       if (anchor) host.insertBefore(el, anchor); else host.insertBefore(el, host.firstChild);
     }
     el.querySelector('.fe-tx').textContent = msg;
+    SFX.play('error');
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
     host.scrollTop = 0;
     if (focusSel) {
@@ -240,6 +323,7 @@
   function closeModal() { clearModalTimers(); document.getElementById('modal').classList.add('hidden'); }
   async function confirmDialog(title, text) {
     return new Promise(res => {
+      SFX.play('prompt');
       modal({ title, body: '<div class="modal-body">' + esc(text) + '</div>', actions: [
         { label: '取消', cls: 'btn-ghost', onClick: () => res(false) },
         { label: '确定', cls: 'btn-primary', onClick: () => res(true) },
@@ -291,6 +375,19 @@
     setTimeout(() => { loggingOut = false; }, 600);
     setTimeout(() => toast('已退出登录'), 80);
   }
+  // 学生端通用点击音：所有按钮 / 可点卡片 / 底部导航点击都有一声轻响。
+  // 答题选项走 select/correct/wrong 专属音效，带 data-sfx="off" 的元素也跳过，避免叠音；
+  // 禁用元素点了本来没反应，不响。SFX.play 内部已按「孩子端 + 开关」过滤。
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const el = t.closest('button, .btn, a, [data-h], .tb, .nav-item, .ps-item, .tpl-card, .inv-tab, .item-row, .scene-switch, .scene-suit, .scene-color, .shop-tab, .qz-psg-h, .qz-replay, [role="button"]');
+    if (!el) return;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    if (el.closest('.qz-opt')) return;
+    if (el.dataset && el.dataset.sfx === 'off') return;
+    SFX.play('tap');
+  }, true);
   // 事件委托：任何带 data-logout 的元素都能退出（不依赖各页面单独绑定，接口失败也不会丢按钮）
   document.addEventListener('click', (e) => {
     const el = e.target && e.target.closest ? e.target.closest('[data-logout]') : null;
@@ -2174,6 +2271,7 @@
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-label', '今日答题提醒');
+    SFX.play('remind');
     ov.innerHTML = `
       <div class="qn-card">
         <div class="qn-rays" aria-hidden="true"></div>
@@ -2502,6 +2600,7 @@
     }
     $all('.qz-opt').forEach(b => b.onclick = () => {
       if (ck) return;                 // 已判分的题锁住，不能再改
+      SFX.play('select');             // 选中音（判分后的对/错音在 nextStep 里）
       r.answers[r.cur] = b.dataset.opt;
       $all('.qz-opt').forEach(x => x.classList.toggle('on', x === b));
       nextStep();
@@ -2575,9 +2674,11 @@
       drawQuizPlay(box);                               // 先落锁定态，再做反馈
       saveQuizProgress();                              // 答一题存一次，退出也能接着答
       if (res.ok) {
+        SFX.play('correct');
         r.fx = true;
         playCorrectFx(box, () => { r.fx = false; advance(); });
       } else {
+        SFX.play('wrong');
         showWrongModal(res, () => advance());
       }
     }
@@ -2636,6 +2737,7 @@
     try { d = await api('/quiz/help', 'POST', { token: r.token, idx }); }
     catch (e) { showError(e.message); return; }
     r.helped.add(idx);
+    SFX.play('wrong');               // 「不会」按答错处理，音效一致
     r.answers[idx] = '__HELP__';     // 服务端会判为错，等于「这题不会」
     r.helpInfo[idx] = d;
     r.checked[idx] = { ok: false, answer: d.answer, helped: true };
@@ -2699,6 +2801,7 @@
     const title = res.awarded > 0 ? (perfect ? '全对！太厉害了' : '达标啦，真棒')
       : res.alreadyAwarded ? '今天的分已经拿过啦'
         : res.passed ? '达标了' : '再来一次会更好';
+    SFX.play(res.passed ? 'win' : 'fail');   // 交卷结果：达标上扬、未达标柔和下行
     const sub = `答对 ${res.correct} / ${res.total} 题 · 达标线 ${res.passLine} 题`;
     const details = (res.details || []).slice().sort((a, b) => a.idx - b.idx);
     box.innerHTML = `
@@ -3231,6 +3334,7 @@
 
   function showEvolution(stage) {
     const stageName = window.Zodiac ? window.Zodiac.stageLabel(stage) : '新形态';
+    SFX.play('levelup');
     const ov = document.createElement('div');
     ov.className = 'evo-overlay';
     ov.innerHTML = `<div class="evo-card"><div class="evo-title">进化啦！</div><div class="evo-sub">${stageName}形态解锁 ✨</div></div>`;
@@ -3259,6 +3363,7 @@
 
     // 同一时刻只留一个演出层，避免连点/连续互动叠出多层
     document.querySelectorAll('.lvup-ov').forEach(el => el.remove());
+    SFX.play(isMax ? 'achieve' : 'levelup');   // 满级用更华丽的琶音
 
     const ov = document.createElement('div');
     ov.className = 'lvup-ov' + (isMax ? ' is-max' : '') + (evoUp ? ' is-evo' : '');
@@ -3973,6 +4078,7 @@
       stars.appendChild(sp);
     }
     document.body.appendChild(ov);
+    SFX.play('achieve');
     const close = () => {
       if (ov.classList.contains('out')) return;
       ov.classList.add('out');
@@ -4173,6 +4279,12 @@
         </div>
         ${badgeWallHTML(badges)}
         <div class="card">
+          <div class="row-between">
+            <div><b>🔊 音效</b><div class="hint">点击按钮、答题对错、提醒提示的声音</div></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="sfx_toggle">${SFX.enabled() ? '已开启' : '已关闭'}</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="row-between"><b>我的兑换</b><span class="hint">商城「🎁 奖励兑换」里花积分</span></div>
           ${redemptions.length ? redemptions.map(r => `
             <div class="item-row">
@@ -4185,6 +4297,13 @@
       body = '<div class="h2">我的</div><div class="empty">' + esc(e.message) + '</div>';
     }
     box.innerHTML = body + logoutCard;
+    // 音效开关（孩子端）：关掉后所有点击/答题/提醒音都静音，偏好存 localStorage
+    const sfxBtn = document.getElementById('sfx_toggle');
+    if (sfxBtn) sfxBtn.onclick = () => {
+      const on = SFX.toggle();
+      sfxBtn.textContent = on ? '已开启' : '已关闭';
+      toast(on ? '音效已开启' : '音效已关闭');
+    };
     // 新徽章/升级：全屏成就弹窗（优先 events，其次未读标记兜底）
     const newOnes = badges.filter(b => Number(b.is_new) === 1);
     if (badgeEvents.length || newOnes.length) {
