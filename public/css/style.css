@@ -2020,3 +2020,251 @@ html, body { overscroll-behavior-y: contain; }
   .qz-play { min-height: 0; }
   .qz-q { font-size: 28px; }
 }
+
+/* =====================================================================
+   童趣视觉 + 操作动效（20261219c）
+   —— 全部叠加在原有样式之上：主色（--primary/--accent/--bg）、核心布局、
+      交互逻辑一律不动；只做圆润化、贴纸感与过渡动画。
+   ===================================================================== */
+:root {
+  --radius: 22px;
+  --shadow: 0 12px 30px rgba(70, 90, 160, .12);
+  --shadow-sm: 0 6px 16px rgba(70, 90, 160, .09);
+}
+
+/* ---------- 1. 背景：暖粉/冷蓝光斑上叠一层很淡的小圆点（童趣底纹） ---------- */
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #ffe7ee 0%, transparent 55%),
+    radial-gradient(1000px 500px at 110% 10%, #e4ecff 0%, transparent 50%),
+    radial-gradient(rgba(140, 165, 225, .10) 1.2px, transparent 1.3px) 0 0 / 24px 24px,
+    var(--bg);
+}
+
+/* ---------- 2. 顶栏 / 导航：圆角胶囊 + 图标弹跳 ---------- */
+.topbar {
+  background: linear-gradient(155deg, #ff9472 0%, #ff7a59 52%, #ff6b4c 100%);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 8px 22px rgba(255, 106, 77, .26);
+}
+.topbar-title { text-shadow: 0 2px 0 rgba(160, 50, 20, .16); }
+.topbar-action, .topbar-back { border-radius: 999px; transition: transform .12s ease, background .15s ease; }
+.topbar-action:active { transform: translateY(-50%) scale(.92); }
+.topbar-back:active { transform: translateY(-50%) scale(.92); }
+
+.sidebar { background: linear-gradient(180deg, #ffffff 0%, #fffafb 55%, #f5f8ff 100%); }
+.nav-item { border-radius: 16px; transition: background .15s, color .15s, transform .12s, box-shadow .15s; }
+.nav-item .ni-w {
+  width: 30px; height: 30px; border-radius: 10px; background: rgba(255, 122, 89, .09);
+  transition: background .15s, transform .2s cubic-bezier(.34, 1.56, .64, 1);
+}
+.nav-item.active .ni-w { background: rgba(255, 255, 255, .24); animation: hppTabPop .42s cubic-bezier(.34, 1.56, .64, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover .ni-w { transform: scale(1.08) rotate(-4deg); }
+}
+.nav-item:active { transform: scale(.97); }
+
+.tabbar { border-radius: 22px 22px 0 0; box-shadow: 0 -6px 20px rgba(60, 80, 150, .10); }
+.tabbar .tb { transition: color .15s, transform .12s; }
+.tabbar .tb:active { transform: scale(.94); }
+.tabbar .tb.active .ic { animation: hppTabPopIc .42s cubic-bezier(.34, 1.56, .64, 1) both; }
+
+.nav-badge { animation: hppPulse 2s ease-in-out infinite; }
+
+/* ---------- 3. 按钮：全胶囊 + 玩具积木的「厚底」，按下去会下沉 ---------- */
+.btn {
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(150, 165, 205, .22);
+  transition: transform .12s ease, box-shadow .12s ease, filter .2s ease;
+}
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(150, 165, 205, .22); }
+.btn-primary { box-shadow: 0 4px 0 #e04c25, 0 10px 20px rgba(255, 106, 77, .22); }
+.btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #e04c25, 0 4px 10px rgba(255, 106, 77, .18); }
+.btn-accent { box-shadow: 0 4px 0 #3d54c8, 0 10px 20px rgba(91, 131, 255, .22); }
+.btn-accent:active { transform: translateY(3px); box-shadow: 0 1px 0 #3d54c8, 0 4px 10px rgba(91, 131, 255, .18); }
+.btn-danger { box-shadow: 0 4px 0 #c33a33, 0 10px 20px rgba(232, 85, 78, .22); }
+.btn-danger:active { transform: translateY(3px); box-shadow: 0 1px 0 #c33a33, 0 4px 10px rgba(232, 85, 78, .18); }
+.btn-ghost { border: 2px solid var(--line); box-shadow: 0 3px 0 #e7ebf3; background: #fff; }
+.btn-ghost:active { transform: translateY(2px); box-shadow: 0 1px 0 #e7ebf3; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(:disabled):hover { filter: brightness(1.04); }
+}
+
+/* 输入框：大圆角 + 柔和描边 */
+input, select, textarea {
+  border-radius: 16px; border: 2px solid #e8ecf5; background: #fbfcff;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--primary); background: #fff;
+  box-shadow: 0 0 0 5px rgba(255, 122, 89, .13);
+}
+
+/* ---------- 4. 卡片：更圆 + 白色贴纸边 + 柔和落地投影 ---------- */
+.card, .pet-card, .shop-sec, .gear-bar, .stat-box, .score-card, .pp-row, .qz-card, .qz-res,
+.rw-card, .item-card, .tpl-card, .suit-pick {
+  border-radius: 22px;
+  border: 2px solid #fff;
+  box-shadow: 0 5px 0 rgba(150, 168, 212, .14), 0 12px 26px rgba(60, 80, 150, .09);
+}
+.auth-card { border-radius: 24px; border: 2px solid #fff; box-shadow: 0 5px 0 rgba(150, 168, 212, .14), 0 12px 26px rgba(60, 80, 150, .09); }
+.qz-card, .score-card, .rw-card, .item-card, .tpl-card, .suit-pick { border-radius: 20px; }
+.qz-play {
+  border-radius: 26px;
+  box-shadow: 0 6px 0 rgba(150, 168, 212, .14), 0 14px 30px rgba(60, 80, 150, .10);
+}
+.qz-note { border-radius: 16px; }
+.modal-box {
+  border-radius: 26px;
+  box-shadow: 0 10px 0 rgba(150, 168, 212, .12), 0 24px 60px rgba(0, 0, 0, .22);
+  animation: hppModalIn .36s cubic-bezier(.2, 1.3, .35, 1) both;
+}
+.modal-mask { animation: hppFade .18s ease both; }
+.auth-tabs, .x-tabs { border-radius: 999px; }
+.auth-tabs .tab, .x-tab, .seg-b, .shop-tab, .sa-tab, .qd-tab, .qw-tab, .inv-tab { border-radius: 999px; }
+
+/* 可点卡片：悬停轻浮起、按下轻缩（手机触屏） */
+@media (hover: hover) and (pointer: fine) {
+  .item-card, .tpl-card, .rw-card, .suit-pick, .qz-card, .score-card, .pp-row,
+  .badge-item.has-lv, .ps-item, .shop-tab, .x-tab, .sa-tab, .qd-tab, .qw-tab, .inv-tab, .sc-chip, .seg-b {
+    transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), box-shadow .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .item-card:hover, .tpl-card:hover, .rw-card:hover, .suit-pick:hover, .qz-card:hover,
+  .score-card:hover, .pp-row:hover, .badge-item.has-lv:hover, .ps-item:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 0 rgba(150, 168, 212, .14), 0 16px 30px rgba(60, 80, 150, .13);
+  }
+  .shop-tab:hover, .x-tab:hover, .sa-tab:hover, .qd-tab:hover, .qw-tab:hover, .inv-tab:hover, .sc-chip:hover, .seg-b:hover {
+    transform: translateY(-2px);
+  }
+}
+.item-card:active, .tpl-card:active, .rw-card:active, .suit-pick:active, .qz-card:active,
+.score-card:active, .shop-tab:active, .x-tab:active, .sa-tab:active, .qd-tab:active,
+.qw-tab:active, .inv-tab:active, .sc-chip:active, .seg-b:active, .qz-opt:active {
+  transform: scale(.96);
+}
+
+/* 分段 / 页签选中时弹一下 */
+.seg-b.on, .x-tab.on, .shop-tab.on, .sa-tab.on, .qd-tab.on, .qw-tab.on, .inv-tab.on,
+.sc-chip.on, .auth-tabs .tab.active {
+  animation: hppChipOn .32s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+
+/* ---------- 5. 进入动画：页面 / 卡片网格 / 列表 / 切页签 ---------- */
+#screen > * { animation: hppPageIn .32s cubic-bezier(.22, .9, .32, 1) both; }
+#screen > :nth-child(2) { animation-delay: .05s; }
+#screen > :nth-child(3) { animation-delay: .10s; }
+#screen > :nth-child(4) { animation-delay: .15s; }
+#screen > :nth-child(5) { animation-delay: .20s; }
+#screen > :nth-child(n+6) { animation-delay: .24s; }
+
+.item-grid > *, .tpl-grid > *, .rw-grid > *, .qz-list > *, .badge-grid > *, .ps-grid > *,
+.suit-pick-grid > *, .score-grid > *, .stat-grid > *, .dn-grid > * {
+  animation: hppPopIn .38s cubic-bezier(.22, .9, .32, 1) both;
+}
+.item-grid > :nth-child(2), .tpl-grid > :nth-child(2), .rw-grid > :nth-child(2), .qz-list > :nth-child(2),
+.badge-grid > :nth-child(2), .ps-grid > :nth-child(2), .suit-pick-grid > :nth-child(2),
+.score-grid > :nth-child(2), .stat-grid > :nth-child(2), .dn-grid > :nth-child(2) { animation-delay: .04s; }
+.item-grid > :nth-child(3), .tpl-grid > :nth-child(3), .rw-grid > :nth-child(3), .qz-list > :nth-child(3),
+.badge-grid > :nth-child(3), .ps-grid > :nth-child(3), .suit-pick-grid > :nth-child(3),
+.score-grid > :nth-child(3), .stat-grid > :nth-child(3), .dn-grid > :nth-child(3) { animation-delay: .08s; }
+.item-grid > :nth-child(4), .tpl-grid > :nth-child(4), .rw-grid > :nth-child(4), .qz-list > :nth-child(4),
+.badge-grid > :nth-child(4), .ps-grid > :nth-child(4), .suit-pick-grid > :nth-child(4),
+.score-grid > :nth-child(4), .stat-grid > :nth-child(4), .dn-grid > :nth-child(4) { animation-delay: .12s; }
+.item-grid > :nth-child(5), .tpl-grid > :nth-child(5), .rw-grid > :nth-child(5), .qz-list > :nth-child(5),
+.badge-grid > :nth-child(5), .ps-grid > :nth-child(5), .suit-pick-grid > :nth-child(5),
+.score-grid > :nth-child(5), .stat-grid > :nth-child(5), .dn-grid > :nth-child(5) { animation-delay: .16s; }
+.item-grid > :nth-child(6), .tpl-grid > :nth-child(6), .rw-grid > :nth-child(6), .qz-list > :nth-child(6),
+.badge-grid > :nth-child(6), .ps-grid > :nth-child(6), .suit-pick-grid > :nth-child(6),
+.score-grid > :nth-child(6), .stat-grid > :nth-child(6), .dn-grid > :nth-child(6) { animation-delay: .20s; }
+.item-grid > :nth-child(n+7), .tpl-grid > :nth-child(n+7), .rw-grid > :nth-child(n+7), .qz-list > :nth-child(n+7),
+.badge-grid > :nth-child(n+7), .ps-grid > :nth-child(n+7), .suit-pick-grid > :nth-child(n+7),
+.score-grid > :nth-child(n+7), .stat-grid > :nth-child(n+7), .dn-grid > :nth-child(n+7) { animation-delay: .24s; }
+
+/* 横向列表行：从左侧轻轻滑入 */
+.item-row, .sa-row, .kid-row, .pp-row, .badge-switch-row, .qd-att, .qw-item, .qf-row {
+  animation: hppRowIn .3s ease both;
+}
+.item-row:nth-child(2), .sa-row:nth-child(2), .kid-row:nth-child(2) { animation-delay: .04s; }
+.item-row:nth-child(3), .sa-row:nth-child(3), .kid-row:nth-child(3) { animation-delay: .08s; }
+.item-row:nth-child(4), .sa-row:nth-child(4), .kid-row:nth-child(4) { animation-delay: .12s; }
+.item-row:nth-child(n+5), .sa-row:nth-child(n+5), .kid-row:nth-child(n+5) { animation-delay: .16s; }
+
+/* 页签面板切换（display:none→block 时自动重播） */
+.x-pane.on { animation: hppPageIn .26s ease both; }
+
+/* ---------- 6. 操作反馈：答题对错、进度条、提示 ---------- */
+.qz-opt { border-radius: 18px; box-shadow: 0 3px 0 #e7ebf4; transition: transform .12s ease, border-color .2s, background .2s, box-shadow .2s; }
+.qz-opt:active { transform: translateY(2px) scale(.99); box-shadow: 0 1px 0 #e7ebf4; }
+.qz-opt.good { animation: hppYay .42s cubic-bezier(.34, 1.56, .64, 1); }
+.qz-opt.bad { animation: hppNope .4s ease; }
+.qz-verdict { animation: hppPopIn .3s ease both; }
+.qz-bar span, .qz-prog span, .exp-bar > span, .bar > span { transition: width .6s cubic-bezier(.22, .9, .32, 1); }
+
+.toast {
+  box-shadow: 0 8px 22px rgba(20, 24, 40, .22);
+  transition: opacity .2s ease, transform .26s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+/* ---------- 7. 关键帧 ---------- */
+@keyframes hppPageIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hppPopIn {
+  0% { opacity: 0; transform: translateY(10px) scale(.96); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.015); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes hppRowIn {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hppModalIn {
+  0% { opacity: 0; transform: translateY(16px) scale(.92); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.01); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes hppFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hppYay {
+  0% { transform: scale(.9); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes hppNope {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+@keyframes hppChipOn {
+  0% { transform: scale(.94); }
+  60% { transform: scale(1.05); }
+  100% { transform: none; }
+}
+@keyframes hppTabPop {
+  0% { transform: scale(.7) rotate(-10deg); }
+  55% { transform: scale(1.15) rotate(4deg); }
+  100% { transform: none; }
+}
+@keyframes hppTabPopIc {
+  0% { transform: translateY(0) scale(.8); }
+  55% { transform: translateY(-5px) scale(1.12); }
+  100% { transform: translateY(-2px) scale(1); }
+}
+@keyframes hppPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+/* ---------- 8. 减少动态效果偏好：关掉新增动画 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  #screen > *, .item-grid > *, .tpl-grid > *, .rw-grid > *, .qz-list > *, .badge-grid > *,
+  .ps-grid > *, .suit-pick-grid > *, .score-grid > *, .stat-grid > *, .dn-grid > *,
+  .item-row, .sa-row, .kid-row, .pp-row, .badge-switch-row, .qd-att, .qw-item, .qf-row,
+  .modal-mask, .modal-box, .x-pane.on, .nav-badge, .nav-item.active .ni-w,
+  .tabbar .tb.active .ic, .qz-opt.good, .qz-opt.bad, .qz-verdict,
+  .seg-b.on, .x-tab.on, .shop-tab.on, .sa-tab.on, .qd-tab.on, .qw-tab.on, .inv-tab.on,
+  .sc-chip.on, .auth-tabs .tab.active { animation: none !important; }
+}
