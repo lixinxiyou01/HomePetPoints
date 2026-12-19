@@ -112,9 +112,10 @@ async function open(session, hash, opts) {
   const tb = doc.querySelector('.tabbar .tb');
   if (tb) tb.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await sleep(100);
-  check('点底部导航有 tap 音（660Hz）', has(w, 660), freqs(w));
-  check('总音量已调高 50%（master 0.68）', w.__gains.length > 0 && Math.abs(w.__gains[0].gain.value - 0.68) < 0.001, w.__gains[0] && w.__gains[0].gain.value);
-  check('按键音带高八度泛音（玩具琴质感）', has(w, 1320), freqs(w));
+  check('点底部导航有气泡音（420Hz 主气泡）', has(w, 420), freqs(w));
+  check('总音量已再调高 20%（master 0.82）', w.__gains.length > 0 && Math.abs(w.__gains[0].gain.value - 0.82) < 0.001, w.__gains[0] && w.__gains[0].gain.value);
+  check('气泡音带第二小气泡（860Hz）', has(w, 860), freqs(w));
+  check('气泡音带咕噜颤音（LFO 34Hz）', has(w, 34), freqs(w));
 
   // 点「换装」按钮（背包没有套装）→ 弹确认框 ⇒ prompt 音（523/784）
   await sleep(600);
@@ -124,7 +125,7 @@ async function open(session, hash, opts) {
   if (suitBtn) suitBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await sleep(500);
   check('确认弹窗有提醒音（523Hz）', has(w, 523), freqs(w));
-  check('点按钮同时有 tap 音（660Hz）', has(w, 660), freqs(w));
+  check('点按钮同时有气泡音（420Hz）', has(w, 420), freqs(w));
   // 关掉确认弹窗
   const cancelBtn = doc.querySelector('#modal-actions .btn');
   if (cancelBtn) cancelBtn.click();

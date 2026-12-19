@@ -140,7 +140,7 @@
       try {
         ctx = new AC();
         master = ctx.createGain();
-        master.gain.value = 0.68;            // 总音量：原 0.45，调高 50%（0.45×1.5=0.675，取 0.68）
+        master.gain.value = 0.82;            // 总音量：0.45 → 0.68（+50%）→ 0.82（再 +20%，0.68×1.2≈0.816）
         master.connect(ctx.destination);
       } catch (e) { ctx = null; master = null; }
       return ctx;
@@ -150,8 +150,9 @@
     // h2=高八度泛音强度(0~1，木琴/小铃的「玩具琴」味)、vib={rate,depth}=频率颤音(卡通弹跳)
     // lp=低通截止(Hz，柔化方波)、atk=起音秒(默认 0.008)
     const BANK = {
-      // 塑料按键「哒」：短促上滑
-      tap:     [{ f: 660, to: 990, d: 0.055, v: 0.045, type: 'triangle', h2: 0.22 }],
+      // 卡通气泡「咕嘟/啵」：正弦上冲 + 快速气泡颤音（小气泡咕噜）
+      tap:     [{ f: 420, to: 1180, d: 0.085, v: 0.055, type: 'sine', vib: { rate: 34, depth: 22 } },
+                { f: 860, to: 1420, t: 0.04, d: 0.065, v: 0.03, type: 'sine' }],
       // 泡泡「啵」：正弦上滑
       select:  [{ f: 880, to: 1320, d: 0.085, v: 0.07, type: 'sine', h2: 0.12 }],
       // 小铃「叮咚」
