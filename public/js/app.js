@@ -140,26 +140,64 @@
       try {
         ctx = new AC();
         master = ctx.createGain();
-        master.gain.value = 0.45;
+        master.gain.value = 0.68;            // 总音量：原 0.45，调高 50%（0.45×1.5=0.675，取 0.68）
         master.connect(ctx.destination);
       } catch (e) { ctx = null; master = null; }
       return ctx;
     }
-    // 音效库：f=频率(Hz)、t=起始(秒)、d=时长、v=音量、type=波形、to=滑音终点
+    // 音效库（玩具 / 卡通质感）
+    // f=频率(Hz)、t=起始(秒)、d=时长、v=音量、type=波形、to=滑音终点
+    // h2=高八度泛音强度(0~1，木琴/小铃的「玩具琴」味)、vib={rate,depth}=频率颤音(卡通弹跳)
+    // lp=低通截止(Hz，柔化方波)、atk=起音秒(默认 0.008)
     const BANK = {
-      tap:     [{ f: 660, d: 0.045, v: 0.03, type: 'sine' }],
-      select:  [{ f: 880, d: 0.07, v: 0.055, type: 'triangle' }],
-      toast:   [{ f: 660, d: 0.08, v: 0.06, type: 'triangle' }, { f: 880, t: 0.065, d: 0.11, v: 0.05, type: 'triangle' }],
-      prompt:  [{ f: 523, d: 0.09, v: 0.06, type: 'triangle' }, { f: 784, t: 0.09, d: 0.16, v: 0.06, type: 'triangle' }],
-      remind:  [{ f: 880, d: 0.11, v: 0.07, type: 'sine' }, { f: 880, t: 0.17, d: 0.11, v: 0.07, type: 'sine' }],
-      error:   [{ f: 330, d: 0.12, v: 0.075, type: 'sawtooth', to: 247 }, { f: 247, t: 0.11, d: 0.18, v: 0.06, type: 'sawtooth', to: 196 }],
-      correct: [{ f: 784, d: 0.09, v: 0.085, type: 'triangle' }, { f: 1046, t: 0.08, d: 0.12, v: 0.085, type: 'triangle' }, { f: 1318, t: 0.17, d: 0.22, v: 0.07, type: 'sine' }],
-      wrong:   [{ f: 392, d: 0.13, v: 0.075, type: 'sawtooth', to: 262 }, { f: 262, t: 0.13, d: 0.24, v: 0.065, type: 'sawtooth', to: 196 }],
-      coin:    [{ f: 988, d: 0.06, v: 0.06, type: 'square' }, { f: 1318, t: 0.055, d: 0.16, v: 0.05, type: 'square' }],
-      levelup: [{ f: 523, d: 0.11, v: 0.075, type: 'triangle' }, { f: 659, t: 0.1, d: 0.11, v: 0.075, type: 'triangle' }, { f: 784, t: 0.2, d: 0.12, v: 0.08, type: 'triangle' }, { f: 1046, t: 0.31, d: 0.32, v: 0.085, type: 'sine' }],
-      achieve: [{ f: 523, d: 0.13, v: 0.07, type: 'sine' }, { f: 659, t: 0.1, d: 0.13, v: 0.07, type: 'sine' }, { f: 784, t: 0.2, d: 0.13, v: 0.075, type: 'sine' }, { f: 1046, t: 0.3, d: 0.34, v: 0.08, type: 'sine' }, { f: 1568, t: 0.3, d: 0.3, v: 0.03, type: 'sine' }],
-      win:     [{ f: 523, d: 0.1, v: 0.07, type: 'triangle' }, { f: 659, t: 0.09, d: 0.1, v: 0.07, type: 'triangle' }, { f: 784, t: 0.18, d: 0.1, v: 0.075, type: 'triangle' }, { f: 1046, t: 0.27, d: 0.16, v: 0.08, type: 'triangle' }, { f: 1318, t: 0.4, d: 0.3, v: 0.075, type: 'sine' }],
-      fail:    [{ f: 523, d: 0.14, v: 0.06, type: 'triangle' }, { f: 392, t: 0.14, d: 0.22, v: 0.06, type: 'triangle' }],
+      // 塑料按键「哒」：短促上滑
+      tap:     [{ f: 660, to: 990, d: 0.055, v: 0.045, type: 'triangle', h2: 0.22 }],
+      // 泡泡「啵」：正弦上滑
+      select:  [{ f: 880, to: 1320, d: 0.085, v: 0.07, type: 'sine', h2: 0.12 }],
+      // 小铃「叮咚」
+      toast:   [{ f: 988, d: 0.07, v: 0.06, type: 'triangle', h2: 0.28 },
+                { f: 1318, t: 0.07, d: 0.14, v: 0.06, type: 'triangle', h2: 0.3 }],
+      // 小喇叭「嘀嘀—嘟」：尾音带卡通颤音
+      prompt:  [{ f: 523, to: 587, d: 0.075, v: 0.065, type: 'triangle', h2: 0.2 },
+                { f: 784, t: 0.09, d: 0.17, v: 0.07, type: 'triangle', h2: 0.25, vib: { rate: 16, depth: 12 } }],
+      // 小闹钟三连铃
+      remind:  [{ f: 1175, d: 0.09, v: 0.07, type: 'triangle', h2: 0.35 },
+                { f: 1175, t: 0.15, d: 0.09, v: 0.07, type: 'triangle', h2: 0.35 },
+                { f: 1175, t: 0.30, d: 0.14, v: 0.065, type: 'triangle', h2: 0.35 }],
+      // 卡通警报「呜—哇」：方波过低通，像玩具小喇叭
+      error:   [{ f: 330, to: 262, d: 0.12, v: 0.05, type: 'square', lp: 1400 },
+                { f: 247, to: 196, t: 0.13, d: 0.2, v: 0.045, type: 'square', lp: 1200 }],
+      // 木琴上行「叮铃铃」
+      correct: [{ f: 784, d: 0.09, v: 0.08, type: 'triangle', h2: 0.3 },
+                { f: 1046, t: 0.085, d: 0.11, v: 0.08, type: 'triangle', h2: 0.32 },
+                { f: 1318, t: 0.17, d: 0.24, v: 0.075, type: 'triangle', h2: 0.34, vib: { rate: 15, depth: 14 } }],
+      // 卡通「boing」：下滑 + 弹跳颤音
+      wrong:   [{ f: 392, to: 311, d: 0.13, v: 0.075, type: 'triangle', vib: { rate: 20, depth: 14 } },
+                { f: 262, to: 185, t: 0.14, d: 0.28, v: 0.07, type: 'triangle', vib: { rate: 11, depth: 16 } }],
+      // 游戏金币式双音
+      coin:    [{ f: 988, d: 0.06, v: 0.06, type: 'square', lp: 2600 },
+                { f: 1318, t: 0.055, d: 0.16, v: 0.055, type: 'square', lp: 2600 }],
+      // 玩具钢琴爬升
+      levelup: [{ f: 523, d: 0.11, v: 0.08, type: 'triangle', h2: 0.25 },
+                { f: 659, t: 0.1, d: 0.11, v: 0.08, type: 'triangle', h2: 0.27 },
+                { f: 784, t: 0.2, d: 0.12, v: 0.085, type: 'triangle', h2: 0.3 },
+                { f: 1046, t: 0.31, d: 0.32, v: 0.085, type: 'triangle', h2: 0.3, vib: { rate: 13, depth: 16 } }],
+      // 华丽琶音 + 高音闪铃
+      achieve: [{ f: 523, d: 0.12, v: 0.07, type: 'triangle', h2: 0.25 },
+                { f: 659, t: 0.1, d: 0.12, v: 0.07, type: 'triangle', h2: 0.27 },
+                { f: 784, t: 0.2, d: 0.12, v: 0.075, type: 'triangle', h2: 0.3 },
+                { f: 1046, t: 0.3, d: 0.34, v: 0.085, type: 'triangle', h2: 0.3, vib: { rate: 12, depth: 14 } },
+                { f: 1568, t: 0.3, d: 0.3, v: 0.05, type: 'sine' },
+                { f: 2093, t: 0.42, d: 0.26, v: 0.035, type: 'sine', vib: { rate: 18, depth: 24 } }],
+      // 交卷达标：上行大调 + 颤音尾音
+      win:     [{ f: 523, d: 0.1, v: 0.075, type: 'triangle', h2: 0.25 },
+                { f: 659, t: 0.09, d: 0.1, v: 0.075, type: 'triangle', h2: 0.27 },
+                { f: 784, t: 0.18, d: 0.1, v: 0.08, type: 'triangle', h2: 0.3 },
+                { f: 1046, t: 0.27, d: 0.16, v: 0.085, type: 'triangle', h2: 0.32 },
+                { f: 1318, t: 0.4, d: 0.32, v: 0.08, type: 'triangle', h2: 0.32, vib: { rate: 12, depth: 16 } }],
+      // 未达标：柔和下行
+      fail:    [{ f: 523, to: 466, d: 0.16, v: 0.065, type: 'triangle', h2: 0.2 },
+                { f: 392, to: 349, t: 0.14, d: 0.26, v: 0.065, type: 'triangle', h2: 0.2 }],
     };
     function play(name) {
       if (!isChild() || !enabled()) return;
@@ -171,17 +209,54 @@
       const t0 = (c.currentTime || 0) + 0.01;
       seq.forEach((n) => {
         try {
+          const dur = n.d || 0.1;
+          const st = t0 + (n.t || 0);
+          const atk = Math.min(n.atk || 0.008, dur * 0.5);
+          const vol = n.v || 0.05;
+          // 低通（柔化方波，去掉刺耳的高次谐波），环境不支持就直连
+          let dest = master;
+          if (n.lp && typeof c.createBiquadFilter === 'function') {
+            try {
+              const flt = c.createBiquadFilter();
+              flt.type = 'lowpass'; flt.frequency.value = n.lp;
+              flt.connect(master);
+              dest = flt;
+            } catch (e) { dest = master; }
+          }
           const osc = c.createOscillator();
           const g = c.createGain();
-          const st = t0 + (n.t || 0);
-          const dur = n.d || 0.1;
           osc.type = n.type || 'sine';
           osc.frequency.setValueAtTime(n.f, st);
           if (n.to) osc.frequency.exponentialRampToValueAtTime(Math.max(1, n.to), st + dur);
           g.gain.setValueAtTime(0.0001, st);
-          g.gain.exponentialRampToValueAtTime(n.v || 0.05, st + 0.012);
+          g.gain.exponentialRampToValueAtTime(vol, st + atk);
           g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
-          osc.connect(g); g.connect(master);
+          osc.connect(g); g.connect(dest);
+          // 高八度泛音：给木琴/小铃的玩具琴质感（与主音同起，衰减略快）
+          if (n.h2) {
+            try {
+              const o2 = c.createOscillator();
+              const g2 = c.createGain();
+              o2.type = n.type || 'sine';
+              o2.frequency.setValueAtTime(n.f * 2, st);
+              g2.gain.setValueAtTime(0.0001, st);
+              g2.gain.exponentialRampToValueAtTime(vol * n.h2, st + atk);
+              g2.gain.exponentialRampToValueAtTime(0.0001, st + dur * 0.78);
+              o2.connect(g2); g2.connect(dest);
+              o2.start(st); o2.stop(st + dur + 0.03);
+            } catch (e) { /* 泛音失败不影响主音 */ }
+          }
+          // 频率颤音：卡通弹跳感（boing / 甩尾）
+          if (n.vib) {
+            try {
+              const lfo = c.createOscillator();
+              const lg = c.createGain();
+              lfo.frequency.setValueAtTime(n.vib.rate, st);
+              lg.gain.setValueAtTime(n.vib.depth, st);
+              lfo.connect(lg); lg.connect(osc.frequency);
+              lfo.start(st); lfo.stop(st + dur + 0.03);
+            } catch (e) { /* 颤音失败不影响主音 */ }
+          }
           osc.start(st); osc.stop(st + dur + 0.03);
         } catch (e) { /* 单个音符失败不影响其它 */ }
       });

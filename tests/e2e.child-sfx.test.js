@@ -26,9 +26,10 @@ async function api(method, p, body, token) {
   return r.json();
 }
 
-// 假 WebAudio：记录每次 createOscillator 的频率（setValueAtTime 设定的值）
+// 假 WebAudio：记录每次 createOscillator 的频率（setValueAtTime 设定的值）与每个 createGain 节点
 function installFakeAudio(w) {
   w.__oscs = [];
+  w.__gains = [];
   class Param {
     constructor() { this.value = 0; }
     setValueAtTime(v) { this.value = v; return this; }
@@ -43,7 +44,7 @@ function installFakeAudio(w) {
   class FakeCtx {
     constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
     createOscillator() { const o = new Node(); w.__oscs.push(o); return o; }
-    createGain() { return new Node(); }
+    createGain() { const n = new Node(); w.__gains.push(n); return n; }
     resume() { return Promise.resolve(); }
     close() { return Promise.resolve(); }
   }
@@ -112,6 +113,8 @@ async function open(session, hash, opts) {
   if (tb) tb.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   await sleep(100);
   check('点底部导航有 tap 音（660Hz）', has(w, 660), freqs(w));
+  check('总音量已调高 50%（master 0.68）', w.__gains.length > 0 && Math.abs(w.__gains[0].gain.value - 0.68) < 0.001, w.__gains[0] && w.__gains[0].gain.value);
+  check('按键音带高八度泛音（玩具琴质感）', has(w, 1320), freqs(w));
 
   // 点「换装」按钮（背包没有套装）→ 弹确认框 ⇒ prompt 音（523/784）
   await sleep(600);
@@ -146,6 +149,8 @@ async function open(session, hash, opts) {
   await sleep(250);
   check('点选项有选中音（880Hz）', has(w, 880), freqs(w));
   check('答对有对钩音（784/1046/1318）', has(w, 784) && has(w, 1046) && has(w, 1318), freqs(w));
+  check('对钩音带高八度泛音（1568/2092/2636）', has(w, 1568) && has(w, 2092) && has(w, 2636), freqs(w));
+  check('对钩尾音带卡通颤音（LFO 15Hz）', has(w, 15), freqs(w));
   check('已判分的题再点选项不重复配音', (() => {
     const before = w.__oscs.length;
     const on = doc.querySelector('.qz-opt.on');
