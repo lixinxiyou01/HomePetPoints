@@ -18,7 +18,7 @@ const ART = path.join(__dirname, '..', 'public/assets/items');
 
 const CODES = ['fish', 'milk', 'cake', 'carrot', 'apple', 'pudding', 'bone', 'can', 'tart',
   'soap', 'ball', 'nest', 'comb', 'yarn', 'shampoo', 'frisbee', 'musicbox',
-  'suit_winter', 'suit_hero', 'suit_astronaut', 'suit_christmas', 'suit_student', 'suit_princess', 'suit_hanfu', 'dye'];
+  'suit_winter', 'suit_hero', 'suit_astronaut', 'suit_christmas', 'suit_student', 'suit_princess', 'suit_hanfu', 'suit_evening', 'dye'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
@@ -66,7 +66,7 @@ async function api(method, p, body, token) {
 
   // 3) 接口字段
   const items = (await api('GET', '/items', null, login.token)).data;
-  check('商城返回 27 个道具', items.length === 27, items.length);
+  check('商城返回 28 个道具', items.length === 28, items.length);
   const noKey = items.filter((i) => !i.avatar_key);
   check('每个道具都有 avatar_key', noKey.length === 0, noKey.map((i) => i.code).join(','));
   const badKey = items.filter((i) => !fs.existsSync(path.join(ART, i.avatar_key + '@128.png')));
@@ -95,9 +95,9 @@ async function api(method, p, body, token) {
 
   const doc = w.document;
   const cards = doc.querySelectorAll('.item-card');
-  check('商城渲染 27 张道具卡片', cards.length === 27, cards.length);
+  check('商城渲染 28 张道具卡片', cards.length === 28, cards.length);
   const imgs = doc.querySelectorAll('.item-card img.item-img');
-  check('每张卡片都带图标', imgs.length === 27, imgs.length);
+  check('每张卡片都带图标', imgs.length === 28, imgs.length);
   const badSrc = Array.from(imgs).filter((im) => !/^\/assets\/items\/[a-z_]+@128\.png$/.test(im.getAttribute('src')));
   check('图标 src 指向道具资产', badSrc.length === 0, badSrc.slice(0, 3).map((b) => b.getAttribute('src')).join(','));
   check('分类页签显示 5 类', doc.querySelectorAll('#item_list .inv-tab').length === 5, doc.querySelectorAll('#item_list .inv-tab').length);

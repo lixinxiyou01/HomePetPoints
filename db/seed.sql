@@ -110,6 +110,7 @@ VALUES
   ('suit_astronaut', '宇航服',     'wear', 'body', 100,  'epic',   'suit_astronaut', NULL, '玻璃头盔+控制板，全副武装',                  1, 1),
   ('suit_princess',  '梦幻公主裙', 'wear', 'body', 100,  'epic',   'suit_princess',  NULL, '皇冠+渐层纱裙+星星魔法棒，一秒变公主',        1, 1),
   ('suit_hanfu',     '古风汉服',   'wear', 'body',  50,  'common', 'suit_hanfu',     NULL, '交领右衽+宽袖腰封+云纹刺绣，男款月白长袍、女款粉襦裙', 1, 1),
+  ('suit_evening',   '晚礼服',     'wear', 'body',  50,  'common', 'suit_evening',   NULL, '黑色西装+白衬衫+黑领结，女款深蓝星空及地长裙+白披肩', 1, 1),
   -- 外观 ------------------------------------------------------
   ('dye',         '染色剂',     'appearance', NULL,  20,  'rare',   'dye',         '{"color": 1}',                        '解锁一种宠物配色',             1, 1)
 ON DUPLICATE KEY UPDATE
@@ -166,7 +167,7 @@ VALUES
   ('pet_collector','宠物收藏家', 'collect',  'pet_count',
    '{"tiers":[3,6,10]}',                  '拥有的宠物数量达到目标',         17, 1),
   ('suit_collector','套装收藏家', 'collect', 'wear_owned',
-   '{"tiers":[2,4,7]}',                   '收集不同套装的数量达到目标',     18, 1)
+   '{"tiers":[2,4,8]}',                   '收集不同套装的数量达到目标',     18, 1)
 ON DUPLICATE KEY UPDATE
   name        = VALUES(name),
   category    = VALUES(category),

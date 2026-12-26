@@ -81,7 +81,7 @@ async function renderPetPage(session) {
   const items = (await api('GET', '/items?category=wear', null, login.token)).data;
   const winter = items.find((i) => i.code === 'suit_winter');
   const hero = items.find((i) => i.code === 'suit_hero');
-  check('商城 wear 分类正好 7 套套装', items.length === 7, items.map((i) => i.code).join(','));
+  check('商城 wear 分类正好 8 套套装', items.length === 8, items.map((i) => i.code).join(','));
   const princess = items.find((i) => i.code === 'suit_princess');
   check('商城有「梦幻公主裙」（传说/100 分）', !!princess && princess.rarity === 'epic' && princess.price === 100,
     princess && princess.rarity + '/' + princess.price);
@@ -113,6 +113,23 @@ async function renderPetPage(session) {
     }
   }
   check('汉服 36 张立绘齐全', missingHanfu.length === 0, missingHanfu.join(','));
+
+  // 晚礼服：第 8 套，普通 50 分；男款黑色西装、女款深蓝星空及地长裙；19 物种 × 2 阶段 = 38 张
+  const evening = items.find((i) => i.code === 'suit_evening');
+  check('商城有「晚礼服」（普通/50 分）', !!evening && evening.rarity === 'common' && evening.price === 50,
+    evening && evening.rarity + '/' + evening.price);
+  check('晚礼服图标存在', !!evening && fs.existsSync(path.join(__dirname, '..', 'public/assets/items', evening.avatar_key + '@128.png')));
+  const ESPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster',
+    'dog', 'pig', 'panda', 'unicorn', 'moonfox', 'ragdoll', 'squirrel', 'turtle', 'capybara'];
+  const missingEvening = [];
+  for (const s3 of ESPECIES) {
+    for (const suf of ['', '-3']) {
+      const f = path.join(__dirname, '..', 'public/assets/pets/3d', `${s3}${suf}-evening.png`);
+      if (!fs.existsSync(f)) { missingEvening.push(`${s3}${suf}-evening.png`); continue; }
+      if (fs.statSync(f).size < 20000) missingEvening.push(`${s3}${suf}-evening.png 过小`);
+    }
+  }
+  check('晚礼服 38 张立绘齐全', missingEvening.length === 0, missingEvening.join(','));
 
   let pet = (await api('GET', '/pets/mine', null, login.token)).data[0];
   const sp = (pet.template && pet.template.species) || 'rat';
