@@ -7,7 +7,7 @@
 USE homepet_points;
 
 -- -------------------------------------------------------------
--- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle/capybara/ragdoll/squirrel · 19 种）
+-- 9. pet_template 宠物模板（12 生肖 + unicorn/panda/moonfox/turtle/capybara/ragdoll/squirrel/redpanda · 20 种）
 --    species 与前端 public/js/zodiac.js 的物种键一一对应
 -- -------------------------------------------------------------
 INSERT INTO pet_template (code, name, species, rarity, price, description, default_avatar)
@@ -30,7 +30,8 @@ VALUES
   ('turtle',   '乌龟悠然',   'turtle',  'rare',    30,  '慢悠悠的小乌龟，背着小绿壳，走得慢但从不缺席',                   'turtle'),
   ('capybara', '卡皮·巴拉', 'capybara', 'legend',   50,  '佛系水豚，泡在温水里能发呆一整天，据说和谁都能处成朋友',          'capybara'),
   ('ragdoll',  '布偶·糯糯', 'ragdoll',  'rare',    30,  '软乎乎的布偶猫，被抱起来就整只瘫在你身上，最喜欢跟在小主人脚边转', 'ragdoll'),
-  ('squirrel', '松鼠·蓬蓬', 'squirrel', 'common',   20,  '尾巴比身体还大的小松鼠，抱着橡果不撒手，最爱把好吃的藏在树洞里', 'squirrel');
+  ('squirrel', '松鼠·蓬蓬', 'squirrel', 'common',   20,  '尾巴比身体还大的小松鼠，抱着橡果不撒手，最爱把好吃的藏在树洞里', 'squirrel'),
+  ('redpanda', '小熊猫·圈圈', 'redpanda', 'rare',   30,  '红棕毛白脸纹的小熊猫，顶着环纹大尾巴爱在树梢打盹，一逗就吐小舌头', 'redpanda');
 
 -- -------------------------------------------------------------
 -- 10. pet_stage 形态（每只宠物 3 形态：幼年 1-4 / 成长 5-9 / 终极 10）

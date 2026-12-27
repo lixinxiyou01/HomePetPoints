@@ -1,7 +1,7 @@
 /* 宠物形象系统（呆萌 Q 版 · 初/中/高三阶段）
  * 纯 SVG 参数化绘制：可缩放、可按部位做动画。
  * 用法：Zodiac.svg(species, stage) → SVG 字符串；Zodiac.thumb(species) → 小图。
- * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle,capybara,ragdoll,squirrel
+ * species ∈ rat,ox,tiger,rabbit,dragon,snake,horse,goat,monkey,rooster,dog,pig,unicorn,panda,moonfox,turtle,capybara,ragdoll,squirrel,redpanda
  */
 (function () {
   'use strict';
@@ -37,6 +37,8 @@
     ragdoll: { main: '#f6efe5', dark: '#e0d3c4', light: '#fffdf9', belly: '#fffbf6', blush: '#f7b2be', nose: '#5a3d2f', point: '#6a4a3a', inner: '#f2b0bd' },
     // 松鼠：橙棕短毛 + 奶白肚皮，尾巴比身体略深一档
     squirrel: { main: '#e39d5c', dark: '#cf8442', light: '#f8c98e', belly: '#fff4e2', blush: '#f7a8a0', nose: '#5b3b28', inner: '#f2b6a6', tail: '#c9762c' },
+    // 小熊猫：红棕毛 + 白耳缘/白脸颊纹 + 深色肚皮四肢 + 红棕环纹大尾巴
+    redpanda: { main: '#e2783c', dark: '#a94f1f', light: '#f6a862', belly: '#4a3024', blush: '#ff9fae', nose: '#3a2820', inner: '#f6e3cf', tail: '#c9682a', mark: '#fff7ee' },
   };
   const NAMES = {
     rat: '子鼠', ox: '丑牛', tiger: '寅虎', rabbit: '卯兔', dragon: '辰龙', snake: '巳蛇',
@@ -48,6 +50,7 @@
     capybara: '卡皮巴拉',
     ragdoll: '布偶糯糯',
     squirrel: '松鼠蓬蓬',
+    redpanda: '小熊猫圈圈',
   };
 
   // ---------- 绘图小工具 ----------
@@ -384,6 +387,33 @@
         + `<path d="M 100 ${f(HYv - H.r * 0.66)} q ${f(-H.r * 0.10)} ${f(H.r * 0.22)} 0 ${f(H.r * 0.40)}" fill="none" stroke="${p.point}" stroke-width="${f(H.r * 0.09)}" stroke-linecap="round"/>`;
       return { tail, back, front };
     },
+    redpanda(H, B, p) {
+      const HYv = HY(H);
+      // 环纹大尾巴：红棕底 + 三道浅色环 + 深色尾尖（画在身体后，向右上翘）
+      const tcx = 100 + B.rx * 0.98, tcy = B.cy - B.ry * 0.30;
+      const rot = `transform="rotate(18 ${f(tcx)} ${f(tcy)})"`;
+      let tail = ell(tcx, tcy, B.rx * 0.58, B.ry * 1.06, p.tail, rot);
+      [-0.40, -0.10, 0.20].forEach((dy) => {
+        tail += ell(tcx + B.rx * 0.02, tcy + B.ry * dy, B.rx * 0.46, B.ry * 0.10, p.mark,
+          rot + ' opacity="0.82"');
+      });
+      tail += ell(tcx + B.rx * 0.14, tcy - B.ry * 0.92, B.rx * 0.26, B.ry * 0.20, p.dark, rot);
+      // 圆耳朵 + 白耳缘 + 深色耳心
+      const ear = (cx) => circ(cx, HYv - H.r * 0.74, H.r * 0.30, p.main)
+        + circ(cx, HYv - H.r * 0.74, H.r * 0.235, p.mark)
+        + circ(cx, HYv - H.r * 0.72, H.r * 0.135, p.dark, 'opacity="0.55"');
+      const back = ear(100 - H.r * 0.70) + ear(100 + H.r * 0.70);
+      // 白眉纹 + 白脸颊纹 + 白吻部（画在五官之下，不挡眼睛/鼻子）
+      const pre = ell(100 - H.r * 0.34, HYv - H.r * 0.34, H.r * 0.16, H.r * 0.09, p.mark, 'opacity="0.95"')
+        + ell(100 + H.r * 0.34, HYv - H.r * 0.34, H.r * 0.16, H.r * 0.09, p.mark, 'opacity="0.95"')
+        + ell(100 - H.r * 0.56, HYv + H.r * 0.30, H.r * 0.26, H.r * 0.18, p.mark, 'opacity="0.9"')
+        + ell(100 + H.r * 0.56, HYv + H.r * 0.30, H.r * 0.26, H.r * 0.18, p.mark, 'opacity="0.9"')
+        + ell(100, HYv + H.r * 0.36, H.r * 0.36, H.r * 0.24, p.mark, 'opacity="0.94"');
+      // 额头小撮红棕毛
+      const front = path(`M 100 ${f(HYv - H.r * 0.92)} q ${f(-H.r * 0.10)} ${f(H.r * 0.18)} ${f(-H.r * 0.02)} ${f(H.r * 0.30)}`,
+        'none', `stroke="${p.light}" stroke-width="${f(H.r * 0.07)}" stroke-linecap="round" opacity="0.75"`);
+      return { tail, back, pre, front };
+    },
   };
 
   // 头部中心 y（供特征函数复用）
@@ -459,7 +489,7 @@
       <ellipse class="z-shadow" cx="100" cy="199" rx="${f(BRX * 0.95)}" ry="9" fill="#2b2f38" opacity="0.10"/>
       <g class="z-tail">${d.tail}</g>
       <g class="z-body-g">${body}</g>
-      <g class="z-head-g">${d.back}${head}${face(HYv, R, p)}${d.front}${deco.front}</g>
+      <g class="z-head-g">${d.back}${head}${d.pre || ''}${face(HYv, R, p)}${d.front}${deco.front}</g>
     </svg>`;
   }
 

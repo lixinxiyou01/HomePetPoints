@@ -103,7 +103,7 @@ async function renderPetPage(session) {
     hanfu && hanfu.rarity + '/' + hanfu.price);
   check('汉服图标存在', !!hanfu && fs.existsSync(path.join(__dirname, '..', 'public/assets/items', hanfu.avatar_key + '@128.png')));
   const HSPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster',
-    'dog', 'pig', 'panda', 'unicorn', 'moonfox', 'ragdoll', 'squirrel', 'turtle'];
+    'dog', 'pig', 'panda', 'unicorn', 'moonfox', 'ragdoll', 'squirrel', 'turtle', 'redpanda'];
   const missingHanfu = [];
   for (const s2 of HSPECIES) {
     for (const suf of ['', '-3']) {
@@ -112,7 +112,7 @@ async function renderPetPage(session) {
       if (fs.statSync(f).size < 20000) missingHanfu.push(`${s2}${suf}-hanfu.png 过小`);
     }
   }
-  check('汉服 36 张立绘齐全', missingHanfu.length === 0, missingHanfu.join(','));
+  check('汉服 38 张立绘齐全', missingHanfu.length === 0, missingHanfu.join(','));
 
   // 晚礼服：第 8 套，普通 50 分；男款黑色西装、女款深蓝星空及地长裙；19 物种 × 2 阶段 = 38 张
   const evening = items.find((i) => i.code === 'suit_evening');
@@ -120,7 +120,7 @@ async function renderPetPage(session) {
     evening && evening.rarity + '/' + evening.price);
   check('晚礼服图标存在', !!evening && fs.existsSync(path.join(__dirname, '..', 'public/assets/items', evening.avatar_key + '@128.png')));
   const ESPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster',
-    'dog', 'pig', 'panda', 'unicorn', 'moonfox', 'ragdoll', 'squirrel', 'turtle', 'capybara'];
+    'dog', 'pig', 'panda', 'unicorn', 'moonfox', 'ragdoll', 'squirrel', 'turtle', 'capybara', 'redpanda'];
   const missingEvening = [];
   for (const s3 of ESPECIES) {
     for (const suf of ['', '-3']) {
@@ -129,7 +129,7 @@ async function renderPetPage(session) {
       if (fs.statSync(f).size < 20000) missingEvening.push(`${s3}${suf}-evening.png 过小`);
     }
   }
-  check('晚礼服 38 张立绘齐全', missingEvening.length === 0, missingEvening.join(','));
+  check('晚礼服 40 张立绘齐全', missingEvening.length === 0, missingEvening.join(','));
 
   let pet = (await api('GET', '/pets/mine', null, login.token)).data[0];
   const sp = (pet.template && pet.template.species) || 'rat';

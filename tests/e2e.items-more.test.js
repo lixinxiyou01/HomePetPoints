@@ -188,7 +188,7 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
   check('下架的单件配饰不在商城中', !items.some((i) => ['scarf', 'hat', 'glasses', 'wings', 'cape', 'spacesuit', 'slot_expand'].includes(i.code)),
     items.filter((i) => ['scarf', 'hat', 'glasses', 'wings', 'cape', 'spacesuit', 'slot_expand'].includes(i.code)).map((i) => i.code).join(','));
 
-  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox', 'ragdoll', 'squirrel', 'turtle'];
+  const SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig', 'unicorn', 'panda', 'moonfox', 'ragdoll', 'squirrel', 'turtle', 'redpanda'];
   const SUITS = ['astronaut', 'hero', 'winter', 'christmas', 'student', 'princess', 'hanfu'];
   const missing = [];
   for (const sp of SPECIES) {
@@ -201,7 +201,7 @@ const SUPPLY_ACTION = { shampoo: 'clean', comb: 'clean', soap: 'clean', ball: 'p
       }
     }
   }
-  check('192 张套装立绘全部存在且非空', missing.length === 0, missing.slice(0, 8).join(','));
+  check('266 张套装立绘全部存在且非空', missing.length === 0, missing.slice(0, 8).join(','));
 
   // 抽 3 张验证透明通道真的有内容（抠图失败会留下大片纯底）；新增两套各抽 1 张
   const sharp = require('sharp');

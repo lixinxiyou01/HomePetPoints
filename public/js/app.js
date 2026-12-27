@@ -15,7 +15,7 @@
   ];
   const avatarEmoji = (k) => (AVATARS.find(a => a.key === k) || { e: '🙂' }).e;
   // 宠物 emoji（用于家长端孩子概况的宠物标识）
-  const SPECIES_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', goat: '🐐', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷', unicorn: '🦄', panda: '🐼', moonfox: '🦊', turtle: '🐢' };
+  const SPECIES_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', goat: '🐐', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷', unicorn: '🦄', panda: '🐼', moonfox: '🦊', turtle: '🐢', redpanda: '🦝' };
   const speciesEmoji = (k) => SPECIES_EMOJI[k] || '🐾';
   // 统一时间展示：后端返回 ISO(UTC，带 .000Z)，转成本地时间 MM-DD HH:mm
   const fmtTime = (t) => {
