@@ -2268,3 +2268,26 @@ input:focus, select:focus, textarea:focus {
   .seg-b.on, .x-tab.on, .shop-tab.on, .sa-tab.on, .qd-tab.on, .qw-tab.on, .inv-tab.on,
   .sc-chip.on, .auth-tabs .tab.active { animation: none !important; }
 }
+/* =====================================================================
+   展示形象弹窗（20261227）：升级解锁往期形态后自选展示
+   ===================================================================== */
+.stg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stg-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 8px;
+  border: 2px solid #e6eaf5; border-radius: 18px; background: #fff; color: #5b6473;
+  font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, border-color .18s ease, box-shadow .18s ease, background .18s ease, color .18s ease;
+}
+.stg-img { width: 78px; height: 78px; display: block; }
+.stg-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stg-opt b { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.stg-opt i { font-style: normal; font-size: 11px; font-weight: 700; color: #98a1b3; }
+.stg-opt.on { border-color: var(--primary); background: #fff6f2; color: var(--primary-d); box-shadow: 0 8px 18px rgba(255, 110, 80, .18); }
+.stg-opt.on i { color: var(--primary-d); }
+.stg-opt.on .stg-img img { animation: hppPopIn .32s cubic-bezier(.22, .9, .32, 1) both; }
+.stg-opt:not(:disabled):active { transform: scale(.95); }
+@media (hover: hover) and (pointer: fine) {
+  .stg-opt:not(:disabled):not(.on):hover { transform: translateY(-2px); border-color: #ffd2c2; box-shadow: 0 8px 18px rgba(90, 110, 160, .12); }
+}
+.stg-opt.locked { opacity: .58; cursor: default; background: #f1f3f9; box-shadow: none; }
+.stg-opt.locked .stg-img img { filter: grayscale(1); opacity: .5; }

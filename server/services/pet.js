@@ -151,6 +151,18 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
     autoRest = true;
   }
 
+  // 跨形态升级（如少年→成年）：清掉此前自选的往期展示形象，回到跟随当前形态，
+  // 否则孩子刚看完进化演出，舞台上还停在旧形态。
+  let stageChanged = false;
+  if (leveledUp) {
+    const before = await getStage(conn, pet.pet_template_id, fromLevel);
+    const after = await getStage(conn, pet.pet_template_id, level);
+    if (Number(before.stage) !== Number(after.stage)) {
+      stageChanged = true;
+      await conn.execute('UPDATE user_pet SET display_stage = NULL WHERE id = ?', [userPetId]);
+    }
+  }
+
   if (usedItem) {
     await conn.execute(
       'UPDATE inventory SET qty = qty - 1 WHERE user_id = ? AND item_id = ?',
@@ -177,6 +189,7 @@ async function interact({ conn, userPetId, userId, familyId, action, itemId, now
     satiety: st.satiety, mood: st.mood, clean: st.clean,
     effect,
     leveledUp, fromLevel, toLevel: level,
+    stageChanged,      // 本次升级跨了形态（如少年→成年），展示形象已重置为跟随当前形态
     autoRest,          // 刚养到满级：已自动结束培养，客户端可以提示一句
   };
 }

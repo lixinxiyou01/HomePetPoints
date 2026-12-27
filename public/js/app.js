@@ -1867,13 +1867,14 @@
     const stage = pet.stage ? pet.stage.stage : 1;
     const stageName = window.Zodiac ? window.Zodiac.stageLabel(stage) : '';
     const species = (pet.template && pet.template.species) || 'rat';
+    const showStage = petDisplayStage(pet);   // 家长端也按孩子选的展示形象显示
     const suited = suitKeyOf(pet.equipment);
     const active = pet.is_active === 1;
     const maxLv = Number(pet.level) >= 10;
     const nextHint = maxLv ? '已满级 · 不用再培养' : (stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态');
     return `
       <div class="pp-row${active ? ' on' : ''}">
-        <div class="pp-art">${petFigure(species, stage, pet.equipment, pet.color_key)}</div>
+        <div class="pp-art">${petFigure(species, showStage, pet.equipment, pet.color_key)}</div>
         <div class="pp-info">
           <div class="pp-name">${esc(pet.pet_name)}${active ? '<span class="tag tag-ok">正在培养</span>' : ''}</div>
           <div class="pp-tags">
@@ -2333,6 +2334,7 @@
     const canGet = todo.reduce((s, t) => s + Number(t.score || 0), 0);
     const species = (pet && pet.template && pet.template.species) || 'rat';
     const stage = (pet && pet.stage && pet.stage.stage) || 2;
+    const showStage = pet ? petDisplayStage(pet) : stage;
     const title = doneN > 0 ? `还差 <b>${todo.length}</b> 个任务` : `今天有 <b>${todo.length}</b> 个任务`;
     const CHIP = {
       math: { icon: '🧮', tag: '口算' },
@@ -2355,7 +2357,7 @@
         <button type="button" class="qn-x" aria-label="关闭">✕</button>
         <div class="qn-hero">
           <span class="qn-glow" aria-hidden="true"></span>
-          <img class="qn-pet" src="${petArt(species, stage)}.png" alt="" draggable="false" />
+          <img class="qn-pet" src="${petArt(species, showStage)}.png" alt="" draggable="false" />
           <span class="qn-badge" aria-hidden="true">!</span>
         </div>
         <div class="qn-title">${title}没完成哦</div>
@@ -2963,9 +2965,17 @@
     const s = stage || 1;
     return PET_3D + esc(species) + (STAGE_SUF[s] !== undefined ? STAGE_SUF[s] : '') + '-' + esc(key);
   }
+  // 展示形象：等级解锁过的往期形态可以自选展示（后端返回 display_stage 已是合法值）；
+  // 老数据/无该字段时回退到当前等级形态，纯外观，不影响等级/衰减/穿戴校验
+  function petDisplayStage(pet) {
+    const actual = pet && pet.stage ? Number(pet.stage.stage) || 1 : 1;
+    const ds = pet ? Number(pet.display_stage) : 0;
+    return ds >= 1 && ds <= actual ? ds : actual;
+  }
   function petFigure(species, stage, equipment, colorKey) {
     const s = stage || 1;
-    const sk = suitKeyOf(equipment);
+    // 幼年期没有套装立绘：展示幼年形象时忽略已穿套装，直接显示裸宠（套装仍在身上，切回少年/成年照常显示）
+    const sk = s >= 2 ? suitKeyOf(equipment) : null;
     const src = sk ? suitArt(species, s, sk.key) + '.png' : petArt(species, s) + '.png';
     // 染色滤镜只作用于裸宠立绘；套装颜色烤在图里，滤镜会把衣服一起染花
     const tint = sk ? '' : petColorStyle(colorKey);
@@ -3007,8 +3017,8 @@
       title: '切换宠物',
       body: `<div class="ps-grid">${pets.map(p => {
         const sp = (p.template && p.template.species) || 'rat';
-        const stg = (p.stage && p.stage.stage) || 1;
-        const psk = suitKeyOf(p.equipment);
+        const stg = petDisplayStage(p);
+        const psk = stg >= 2 ? suitKeyOf(p.equipment) : null;
         const on = p.is_active === 1;
         const max = Number(p.level) >= 10;
         const viewing = p.id === curPetId;
@@ -3179,16 +3189,18 @@
       let inv = [];
       try { inv = await api('/items/inventory'); } catch (e) { inv = []; }
       const species = (pet.template && pet.template.species) || 'rat';
-      const stage = pet.stage ? pet.stage.stage : 1;
+      const actualStage = pet.stage ? pet.stage.stage : 1;
+      const stage = petDisplayStage(pet);   // 舞台展示用的形象（可能是自选的往期形态）
       const suited = suitKeyOf(pet.equipment);
-      const stageName = window.Zodiac ? window.Zodiac.stageLabel(stage) : '';
-      const nextHint = stage < 2 ? 'Lv.5 进化' : stage < 3 ? 'Lv.10 终极进化' : '已是最强形态';
+      const stageName = window.Zodiac ? window.Zodiac.stageLabel(actualStage) : '';
+      const nextHint = actualStage < 2 ? 'Lv.5 进化' : actualStage < 3 ? 'Lv.10 终极进化' : '已是最强形态';
       box.innerHTML = `
         <div class="pet-scene">
           <div class="pet-scene-bg"></div>
           ${petStatusHTML(pet)}
           <div class="scene-tools">
           <button type="button" class="scene-suit ${suited ? 'on' : ''}" id="btn_suit"><span>👕</span>${suited ? esc(suited.suit.name) : '换装'}</button>
+          ${actualStage >= 2 ? `<button type="button" class="scene-color" id="btn_stage" title="展示形象（可换用已解锁的往期形态）">${stageBtnHTML(pet)}</button>` : ''}
           <button type="button" class="scene-color${suited ? ' disabled' : ''}" id="btn_color" title="配色"><span>🎨</span>${suited ? '套装中禁用' : esc(petColorOf(pet.color_key).name)}</button>
         </div>
           <div class="pet-stage" id="pet-stage" data-species="${species}" data-stage="${stage}">
@@ -3233,12 +3245,14 @@
       // 切换培养宠物：场景右上角按钮 → 弹窗九宫格（同一时间只有一只 is_active）
       const swBtn = document.getElementById('btn_switch_pet');
       if (swBtn) swBtn.onclick = () => openPetSwitchModal(pets, box, pet.id);
+      // 展示形象：和换装并排的按钮，弹窗里选已解锁的往期形态
+      const stageBtn = document.getElementById('btn_stage');
+      if (stageBtn) stageBtn.onclick = () => openStageModal(pet, box);
       // 更换套装：场景左上角按钮 → 已穿则询问脱下，未穿则从背包挑选
       const suitBtn = document.getElementById('btn_suit');
       if (suitBtn) suitBtn.onclick = () => openSuitModal(pet, box);
-      // 改名：铅笔按钮 → 弹窗输入新名字（≤8 字）
-      const rnBtn = document.getElementById('btn_rename');
-      if (rnBtn) rnBtn.onclick = () => openRenameModal(pet, box);
+      // 宠物卡内事件：改名
+      bindPetCard(box, pet);
       // 背包（已转移到宠物页）
       drawInventory(inv, box, pet);
       // 配色：折叠进按钮，点开弹窗选色（穿套装时禁用；未解锁先耗染色剂）
@@ -3303,6 +3317,64 @@
       </div>`;
     }).join('');
     return `<div class="pet-stat-strip" aria-label="宠物状态">${items}</div>`;
+  }
+
+  // 展示形象按钮（场景左上角，和「换装」「配色」并排）：只解锁 1 个形态时不出现；
+  // 解锁多形态后按钮文案 = 当前展示的形象（幼年/少年/成年），点开弹窗自选
+  function stageBtnHTML(pet) {
+    const actual = pet.stage ? Number(pet.stage.stage) || 1 : 1;
+    if (actual < 2) return '';
+    const cn = window.Zodiac ? window.Zodiac.stageLabel(petDisplayStage(pet)) : '';
+    return `<span>✨</span>${cn}`;
+  }
+
+  // 展示形象弹窗：三个形态大图卡，已解锁可点、未解锁锁定，点已解锁的立即切换
+  function openStageModal(pet, box) {
+    const actual = pet.stage ? Number(pet.stage.stage) || 1 : 1;
+    if (actual < 2) return;
+    const species = (pet.template && pet.template.species) || 'rat';
+    const show = petDisplayStage(pet);
+    const body = `<div class="stg-grid">${[1, 2, 3].map((s) => {
+      const locked = s > actual;
+      const on = !locked && s === show;
+      const cn = window.Zodiac ? window.Zodiac.stageLabel(s) : '';
+      const sub = locked ? (s === 2 ? 'Lv.5 解锁' : 'Lv.10 解锁') : (on ? '展示中' : (s === actual ? '当前形态' : '点我展示'));
+      return `<button type="button" class="stg-opt${on ? ' on' : ''}${locked ? ' locked' : ''}" data-stage-opt="${s}"
+          ${locked ? 'disabled' : ''} aria-pressed="${on}">
+          <span class="stg-img"><img src="${petArt(species, s)}@256.png" alt="" draggable="false" /></span>
+          <b>${cn}${locked ? ' 🔒' : ''}</b>
+          <i>${sub}</i>
+        </button>`;
+    }).join('')}</div>
+    <div class="hint" style="text-align:center;margin-top:10px">升级解锁的形象可以换着展示，不影响等级、状态和套装</div>`;
+    modal({ title: '✨ 展示形象', body, actions: [{ label: '关闭', cls: 'btn-ghost' }] });
+    $all('[data-stage-opt]').forEach(b => {
+      b.onclick = async () => {
+        if (b.disabled || b.classList.contains('on')) return;
+        const s = Number(b.dataset.stageOpt);
+        if (!(s >= 1) || s > actual) return;
+        const payload = s >= actual ? null : s;   // 选当前形态 = 跟随等级自动展示
+        try {
+          const d = await api('/pets/' + pet.id + '/display-stage', 'PATCH', { stage: payload });
+          pet.display_stage = (d && d.display_stage) ? d.display_stage : (payload || actual);
+          closeModal();
+          SFX.play('select');
+          const cn = window.Zodiac ? window.Zodiac.stageLabel(pet.display_stage) : '';
+          toast(payload ? `已换成「${cn}」形象展示` : `展示形象跟随等级（${cn}）`);
+          await refreshPetAfterInteract(box, pet);
+          const sb = document.getElementById('btn_stage');
+          if (sb) sb.innerHTML = stageBtnHTML(pet);
+        } catch (e) { showError(e.message); }
+      };
+    });
+  }
+
+  // 宠物卡里的事件绑定（首次渲染 & 互动后刷新共用）
+  function bindPetCard(box, pet) {
+    const card = box.querySelector('.pet-card');
+    if (!card) return;
+    const rn = card.querySelector('#btn_rename');
+    if (rn) rn.onclick = () => openRenameModal(pet, box);
   }
 
   // 宠物信息卡（等级 / 经验 / 三维），整页渲染与互动后局部刷新共用
@@ -3533,8 +3605,7 @@
     const card = box.querySelector('.pet-card');
     if (card) {
       card.innerHTML = petCardHTML(pet);
-      const rn = card.querySelector('#btn_rename');
-      if (rn) rn.onclick = () => openRenameModal(pet, box);
+      bindPetCard(box, pet);
     }
     // 立绘旁的三状态徽标同步刷新（等级/数值会随互动变化）
     const stBox = box.querySelector('.pet-stat-strip');
@@ -3544,14 +3615,15 @@
       const inv = await api('/items/inventory');
       drawInventory(inv, box, pet);
     } catch (e) {}
-    // 进化：替换形象（保留 #pet-stage 元素，动画继续播放）
+    // 进化/切换展示形象：替换立绘（保留 #pet-stage 元素，动画继续播放）
     const stageEl = box.querySelector('#pet-stage');
     const oldStage = stageEl ? Number(stageEl.dataset.stage) || 1 : 1;
-    const newStage = pet.stage ? pet.stage.stage : 1;
+    const newStage = petDisplayStage(pet);
     if (newStage !== oldStage) {
       const canvas = box.querySelector('.pet-canvas');
       const species = (pet.template && pet.template.species) || 'rat';
       if (canvas) canvas.innerHTML = petFigure(species, newStage, pet.equipment, pet.color_key);
+      if (stageEl) stageEl.dataset.stage = newStage;
     }
   }
 

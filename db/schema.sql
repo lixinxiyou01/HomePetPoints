@@ -243,6 +243,7 @@ CREATE TABLE user_pet (
   mood          TINYINT         NOT NULL DEFAULT 100,
   clean         TINYINT         NOT NULL DEFAULT 100,
   color_key     VARCHAR(32)     NULL,
+  display_stage TINYINT         NULL DEFAULT NULL,              -- 展示形象：NULL=跟随等级，1/2/3=自选已解锁形态
   slot_extra    TINYINT         NOT NULL DEFAULT 0,
   is_active     TINYINT         NOT NULL DEFAULT 1,            -- 当前出战
   last_calc_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -5,7 +5,7 @@ const pool = require('../db');
 const { authenticate, requireParent, requireChild } = require('../middleware/auth');
 const { ok, fail, Err } = require('../utils/response');
 const { withTransaction, postTransaction } = require('../services/account');
-const { computeDecayedState, interact, isMaxLevel, MAX_LEVEL } = require('../services/pet');
+const { computeDecayedState, interact, getStage, isMaxLevel, MAX_LEVEL } = require('../services/pet');
 const { PET_COLORS, isColor } = require('../services/petColor');
 const asyncHandler = require('../utils/handler');
 const { evaluateBadges } = require('../services/badge');
@@ -19,6 +19,7 @@ const ZODIAC_SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'hors
 const SLOTS = ['body'];
 const SLOT_LABEL = { body: '套装' };
 const slotLabel = (s) => SLOT_LABEL[s] || s;
+const STAGE_CN = { 1: '幼年', 2: '少年', 3: '成年' };   // 展示形象提示文案
 
 // 从背包扣 1 件道具（行锁），不足则抛错
 async function takeOneFromInventory(conn, userId, itemId, itemName) {
@@ -149,10 +150,15 @@ router.get('/mine', authenticate, asyncHandler(async (req, res) => {
       'SELECT color_key FROM pet_color_unlock WHERE user_pet_id = ? ORDER BY id',
       [pet.id]
     );
+    // 展示形象：已解锁（≤ 当前等级形态）的自选阶段；NULL / 越界都按当前形态
+    const actualStage = stage[0] && stage[0].stage ? Number(stage[0].stage) : 1;
+    const dsRaw = Number(pet.display_stage);
+    const shownStage = dsRaw >= 1 && dsRaw <= actualStage ? dsRaw : actualStage;
     result.push({
       ...pet, satiety: st.satiety, mood: st.mood, clean: st.clean,
       exp_need: expNeedOf[pet.level] !== undefined ? expNeedOf[pet.level] : 0, // 升下一级所需经验（满级 0）
       stage: stage[0] || null, template: tpl[0] || null, equipment,
+      display_stage: shownStage,   // 实际该展示的阶段（覆盖原始 NULL/脏值）
       unlocked_colors: colors.map((c) => c.color_key),
     });
   }
@@ -302,6 +308,37 @@ router.patch('/:id/name', authenticate, requireChild, asyncHandler(async (req, r
   const [r] = await pool.execute('UPDATE user_pet SET pet_name = ? WHERE id = ? AND user_id = ? AND family_id = ?', [name, id, req.user.userId, req.user.familyId]);
   if (r.affectedRows === 0) return fail(res, Err.NOTFOUND, '宠物不存在');
   return ok(res, null, '已改名');
+}));
+
+// 展示形象：升级解锁往期形态后，孩子可以自选用哪个阶段的形象展示（纯外观）
+//   - stage = 1/2/3：只能选已解锁的（≤ 当前等级形态）；选当前形态等价于「跟随等级」（存 NULL）
+//   - stage = null / '' / 'auto'：清除自选，回到跟随当前形态
+//   - 只改 user_pet.display_stage，不动等级/形态/衰减/穿戴限制（套装仍按真实形态校验）
+router.patch('/:id/display-stage', authenticate, requireChild, asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const raw = (req.body || {}).stage;
+  const [pets] = await pool.execute(
+    'SELECT id, level, pet_template_id FROM user_pet WHERE id = ? AND user_id = ? AND family_id = ?',
+    [id, req.user.userId, req.user.familyId]
+  );
+  if (!pets.length) return fail(res, Err.NOTFOUND, '宠物不存在');
+  const pet = pets[0];
+  const actualStage = Number((await getStage(pool, pet.pet_template_id, pet.level)).stage) || 1;
+
+  let pick = null;
+  const isAuto = raw === null || raw === undefined || raw === '' || raw === 'auto';
+  if (!isAuto) {
+    const s = Number(raw);
+    if (!Number.isInteger(s) || s < 1 || s > 3) return fail(res, Err.BAD, '展示形象参数不正确');
+    if (s > actualStage) return fail(res, Err.BAD, `${STAGE_CN[s] || '这个'}形象还没解锁，升到对应等级就能换啦`);
+    pick = s >= actualStage ? null : s;   // 选当前形态 = 跟随等级自动展示
+  }
+  await pool.execute('UPDATE user_pet SET display_stage = ? WHERE id = ?', [pick, id]);
+  const shown = pick || actualStage;
+  const msg = pick
+    ? `已换成${STAGE_CN[pick] || '已解锁'}形象展示`
+    : `${STAGE_CN[actualStage] || '当前'}形象（跟随等级）`;
+  return ok(res, { display_stage: shown, actual_stage: actualStage, picked: pick }, msg);
 }));
 
 // 互动（抚摸/喂食/清洁/玩耍）
