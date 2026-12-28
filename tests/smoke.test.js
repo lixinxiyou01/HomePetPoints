@@ -1,5 +1,5 @@
 // 核心闭环冒烟测试：注册 -> 建家庭 -> 导入规则 -> 创建孩子 -> 发卡 -> 兑换 -> 领养宠物 -> 互动升级 -> 统计
-const BASE = 'http://localhost:3000/api';
+const BASE = (process.env.HPP_BASE || 'http://localhost:3200') + '/api';
 const pool = require('../server/db');
 
 function j(r) { return r.json(); }

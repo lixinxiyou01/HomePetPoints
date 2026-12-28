@@ -35,7 +35,7 @@ cd /d "%APP_DIR%"
 rem ---- runtime env ----
 set "NODE_BIN=C:\Users\LiXin\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
 set "NODE_PATH=C:\Users\LiXin\.workbuddy\binaries\node\workspace\node_modules"
-if not defined PORT set "PORT=3000"
+if not defined PORT set "PORT=3200"
 
 if not exist "%NODE_BIN%" (
   echo [ERROR] node.exe not found: %NODE_BIN%

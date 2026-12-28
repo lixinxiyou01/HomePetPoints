@@ -16,7 +16,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const path = require('path');
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.HPP_BASE || 'http://localhost:3200';
 const ADMIN_HTML = fs.readFileSync(path.join(__dirname, '..', 'public/admin.html'), 'utf8');
 const ADMIN_JS = fs.readFileSync(path.join(__dirname, '..', 'public/js/admin.js'), 'utf8');
 

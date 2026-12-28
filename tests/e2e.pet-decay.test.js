@@ -3,7 +3,7 @@
  *       切回出战时计时重置，不会把休息期间一次性补算回来。
  * 运行：NODE_PATH=<ws>/node_modules node tests/e2e.pet-decay.test.js
  */
-const BASE = 'http://localhost:3000';
+const BASE = process.env.HPP_BASE || 'http://localhost:3200';
 
 let pass = 0, fail = 0;
 function check(name, cond, extra) {

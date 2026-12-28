@@ -21,7 +21,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const path = require('path');
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.HPP_BASE || 'http://localhost:3200';
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'public/index.html'), 'utf8');
 const ZODIAC = fs.readFileSync(path.join(__dirname, '..', 'public/js/zodiac.js'), 'utf8');
 const APP = fs.readFileSync(path.join(__dirname, '..', 'public/js/app.js'), 'utf8');

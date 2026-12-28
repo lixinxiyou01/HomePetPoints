@@ -1,6 +1,6 @@
 /* 前端退出登录 E2E 回归（jsdom，真实执行页面脚本并模拟点击）
  *
- * 前置：后端已启动（默认 http://localhost:3000）
+ * 前置：后端已启动（默认 http://localhost:3200）
  * 运行：NODE_PATH=<含 jsdom 的 node_modules> node tests/e2e.logout.test.js
  * 覆盖：家长端设置页退出、孩子端「我的」退出、接口失败仍可退出、连点只弹一次、
  *       退出不新增可回退历史、预览页「返回应用 / 退出登录」
@@ -8,7 +8,7 @@
 const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const path = require('path');
-const BASE = 'http://localhost:3000';
+const BASE = process.env.HPP_BASE || 'http://localhost:3200';
 const H = { 'Content-Type': 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const pool = require('../server/db');
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.HPP_BASE || 'http://localhost:3200';
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
   if (cond) { pass++; console.log('  PASS', name); }
