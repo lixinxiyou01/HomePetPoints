@@ -627,3 +627,130 @@ CREATE TABLE platform_log (
   KEY idx_family (target_family_id, created_at),
   KEY idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 32. wishlist 心愿单（孩子想要的道具/宠物，商城与宠物页显示攒分进度）
+-- -------------------------------------------------------------
+CREATE TABLE wishlist (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  family_id   BIGINT UNSIGNED NOT NULL,
+  kind        ENUM('item','pet') NOT NULL,
+  ref_id      BIGINT UNSIGNED NOT NULL,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_kind_ref (user_id, kind, ref_id),
+  KEY idx_family (family_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 33. daily_flip 每日翻牌小惊喜（每人每天一条；累计翻满 7 天开一次宝箱）
+-- -------------------------------------------------------------
+CREATE TABLE daily_flip (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id    BIGINT UNSIGNED NOT NULL,
+  user_id      BIGINT UNSIGNED NOT NULL,
+  biz_date     DATE            NOT NULL,
+  reward_kind  ENUM('points','mood','sticker') NOT NULL DEFAULT 'points',
+  reward_value INT             NOT NULL DEFAULT 0,
+  reward_text  VARCHAR(80)     NOT NULL DEFAULT '',
+  icon         VARCHAR(16)     NOT NULL DEFAULT '',
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_day (user_id, biz_date),
+  KEY idx_family (family_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 34. daily_event 宠物每日小事件（每人每天一条，首次打开宠物页生成）
+-- -------------------------------------------------------------
+CREATE TABLE daily_event (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id    BIGINT UNSIGNED NOT NULL,
+  user_id      BIGINT UNSIGNED NOT NULL,
+  biz_date     DATE            NOT NULL,
+  event_key    VARCHAR(24)     NOT NULL,
+  title        VARCHAR(40)     NOT NULL,
+  text         VARCHAR(160)    NOT NULL,
+  icon         VARCHAR(16)     NOT NULL DEFAULT '',
+  reward_kind  VARCHAR(16)     NULL,
+  reward_value INT             NOT NULL DEFAULT 0,
+  reward_text  VARCHAR(60)     NOT NULL DEFAULT '',
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_day (user_id, biz_date),
+  KEY idx_family (family_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 35. user_scene 场景装扮（已解锁场景 + 当前启用；默认 meadow 免费）
+-- -------------------------------------------------------------
+CREATE TABLE user_scene (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id   BIGINT UNSIGNED NOT NULL,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  scene_key   VARCHAR(24)     NOT NULL,
+  active      TINYINT         NOT NULL DEFAULT 0,
+  unlocked_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_scene (user_id, scene_key),
+  KEY idx_user_active (user_id, active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 36. user_milestone 成长回忆册（自动记录关键第一次）
+-- -------------------------------------------------------------
+CREATE TABLE user_milestone (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id   BIGINT UNSIGNED NOT NULL,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  kind        VARCHAR(24)     NOT NULL,
+  ref_key     VARCHAR(48)     NOT NULL,
+  title       VARCHAR(60)     NOT NULL,
+  detail      VARCHAR(160)    NOT NULL DEFAULT '',
+  icon        VARCHAR(16)     NOT NULL DEFAULT '',
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_kind_ref (user_id, kind, ref_key),
+  KEY idx_user_time (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 37. pet_wish 宠物今日心愿（每只宠物每天一个，用对应道具互动即实现）
+-- -------------------------------------------------------------
+CREATE TABLE pet_wish (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id    BIGINT UNSIGNED NOT NULL,
+  user_id      BIGINT UNSIGNED NOT NULL,
+  user_pet_id  BIGINT UNSIGNED NOT NULL,
+  biz_date     DATE            NOT NULL,
+  item_id      BIGINT UNSIGNED NOT NULL,
+  item_code    VARCHAR(32)     NOT NULL DEFAULT '',
+  item_name    VARCHAR(20)     NOT NULL,
+  item_category VARCHAR(16)    NOT NULL,
+  fulfilled    TINYINT         NOT NULL DEFAULT 0,
+  fulfilled_at DATETIME        NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_pet_day (user_pet_id, biz_date),
+  KEY idx_family (family_id),
+  KEY idx_user_day (user_id, biz_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- -------------------------------------------------------------
+-- 38. parent_praise 家长表扬卡（孩子端烟花展示，ack 后不再提示）
+-- -------------------------------------------------------------
+CREATE TABLE parent_praise (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  family_id   BIGINT UNSIGNED NOT NULL,
+  parent_id   BIGINT UNSIGNED NOT NULL,
+  child_id    BIGINT UNSIGNED NOT NULL,
+  message     VARCHAR(120)    NOT NULL,
+  icon        VARCHAR(16)     NOT NULL DEFAULT '🌟',
+  acked       TINYINT         NOT NULL DEFAULT 0,
+  acked_at    DATETIME        NULL,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_child_acked (child_id, acked),
+  KEY idx_family (family_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

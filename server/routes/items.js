@@ -116,6 +116,8 @@ router.post('/:id/buy', authenticate, requireChild, asyncHandler(async (req, res
       'INSERT INTO inventory (user_id, item_id, qty) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE qty = qty + ?',
       [uid, itemId, qty, qty]
     );
+    // 心愿单里的这件道具已经买到了 → 自动移除
+    await conn.execute("DELETE FROM wishlist WHERE user_id = ? AND kind = 'item' AND ref_id = ?", [uid, itemId]);
     return { balance: tx.balanceAfter, qty };
   });
   if (result.notfound) return fail(res, Err.NOTFOUND, '道具不存在或已下架');

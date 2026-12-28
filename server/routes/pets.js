@@ -11,6 +11,8 @@ const asyncHandler = require('../utils/handler');
 const { evaluateBadges } = require('../services/badge');
 const { audit } = require('../utils/audit');
 const shop = require('../services/shop');
+const fun = require('../services/fun');
+const { beijingDay } = require('../services/quiz');
 
 // 首次登录可免费自选的十二生肖（不含 unicorn / panda / moonfox / turtle 等特殊宠物）
 const ZODIAC_SPECIES = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
@@ -213,6 +215,10 @@ router.post('/first-pick', authenticate, requireChild, asyncHandler(async (req, 
       "INSERT INTO pet_action_log (user_pet_id, user_id, action, exp_delta) VALUES (?, ?, 'adopt', 0)",
       [p.insertId, uid]
     );
+    await fun.addMilestone(conn, {
+      familyId: famId, userId: uid, kind: 'adopt', refKey: 'pet:' + p.insertId,
+      title: `领养了「${tpl.name}」`, detail: '从今天起，它就是你的家人啦', icon: '🐾',
+    });
     return { petId: p.insertId };
   });
   if (result.owned) return fail(res, Err.CONFLICT, '你已经有宠物啦');
@@ -245,6 +251,12 @@ router.post('/adopt', authenticate, requireChild, asyncHandler(async (req, res) 
       remark: `领养 ${tpl.name} -${tpl.price}`, operatorId: uid, idempotencyKey: `adopt_${petId}_${uid}`,
     });
     await conn.execute("INSERT INTO pet_action_log (user_pet_id, user_id, action, exp_delta) VALUES (?, ?, 'adopt', 0)", [petId, uid]);
+    await fun.addMilestone(conn, {
+      familyId: famId, userId: uid, kind: 'adopt', refKey: 'pet:' + petId,
+      title: `领养了「${tpl.name}」`, detail: '从今天起，它就是你的家人啦', icon: '🐾',
+    });
+    // 心愿单里的这只宠物已经带回家 → 自动移除
+    await conn.execute("DELETE FROM wishlist WHERE user_id = ? AND kind = 'pet' AND ref_id = ?", [uid, tpl.id]);
     return { petId, balance: tx.balanceAfter };
   });
   if (result.notfound) return fail(res, Err.NOTFOUND, '宠物不存在');
@@ -346,11 +358,47 @@ router.post('/:id/interact', authenticate, asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const { action, itemId } = req.body || {};
   if (!['pat', 'feed', 'clean', 'play'].includes(action)) return fail(res, Err.BAD, '互动类型非法');
-  const result = await withTransaction(async (conn) => interact({
-    conn, userPetId: id, userId: req.user.userId, familyId: req.user.familyId, action, itemId,
-  }));
+  const uid = req.user.userId;
+  const famId = req.user.familyId;
+  const result = await withTransaction(async (conn) => {
+    const r = await interact({
+      conn, userPetId: id, userId: uid, familyId: famId, action, itemId,
+    });
+    // 宠物今日心愿：用对应道具互动且正好是今天的心愿 → 标记实现 + 小额奖励
+    let wishFulfilled = false;
+    let wishReward = 0;
+    if (['feed', 'clean', 'play'].includes(action) && itemId) {
+      const w = await fun.fulfillWishIfMatch(conn, { familyId: famId, userId: uid, petId: id, itemId });
+      wishFulfilled = w.fulfilled;
+      wishReward = w.reward || 0;
+    }
+    // 成长回忆册：第一次升级 / 进化 / 满级
+    const [prow] = await conn.execute('SELECT pet_name, pet_template_id FROM user_pet WHERE id = ?', [id]);
+    const petName = prow[0] ? (prow[0].pet_name || '宠物') : '宠物';
+    if (r.leveledUp) {
+      await fun.addMilestone(conn, {
+        familyId: famId, userId: uid, kind: 'level', refKey: 'first',
+        title: '第一次升级！', detail: `「${petName}」升到了 Lv.${r.toLevel}`, icon: '⬆️',
+      });
+      if (r.stageChanged && prow[0]) {
+        const stg = await getStage(conn, prow[0].pet_template_id, r.toLevel);
+        const stgCn = { 1: '幼年', 2: '少年', 3: '成年' }[Number(stg.stage) || 1] || '新';
+        await fun.addMilestone(conn, {
+          familyId: famId, userId: uid, kind: 'evolve', refKey: 'stage:' + (Number(stg.stage) || 1),
+          title: `「${petName}」进化到${stgCn}形态`, detail: `升到 Lv.${r.toLevel} 解锁新形象`, icon: '✨',
+        });
+      }
+      if (isMaxLevel(r.toLevel)) {
+        await fun.addMilestone(conn, {
+          familyId: famId, userId: uid, kind: 'max', refKey: 'pet:' + id,
+          title: `「${petName}」满级啦！`, detail: 'Lv.10 最强形态达成', icon: '🏆',
+        });
+      }
+    }
+    return Object.assign({}, r, { wishFulfilled, wishReward });
+  });
   // 等徽章评估落库后再返回，前端回来拉 /badges/mine 就能看到未读成就
-  await evaluateBadges(req.user.userId, req.user.familyId).catch(() => {});
+  await evaluateBadges(uid, famId).catch(() => {});
   return ok(res, result);
 }));
 
@@ -363,7 +411,7 @@ router.post('/:id/equip', authenticate, requireChild, asyncHandler(async (req, r
 
   const result = await withTransaction(async (conn) => {
     const [pets] = await conn.execute(
-      'SELECT id, level, pet_template_id FROM user_pet WHERE id = ? AND user_id = ? AND family_id = ?',
+      'SELECT id, pet_name, level, pet_template_id FROM user_pet WHERE id = ? AND user_id = ? AND family_id = ?',
       [id, req.user.userId, req.user.familyId]
     );
     if (!pets.length) throw { code: Err.NOTFOUND, msg: '宠物不存在' };
@@ -413,6 +461,10 @@ router.post('/:id/equip', authenticate, requireChild, asyncHandler(async (req, r
       'INSERT INTO pet_equipment (user_pet_id, item_id, slot) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE item_id = VALUES(item_id)',
       [id, itemId, it.slot]
     );
+    await fun.addMilestone(conn, {
+      familyId: req.user.familyId, userId: req.user.userId, kind: 'suit', refKey: 'item:' + itemId,
+      title: `第一次穿上「${it.name}」`, detail: `给「${pet.pet_name || '宠物'}」穿上啦`, icon: '👕',
+    });
     return { equipped: it.name, slot: it.slot };
   });
 

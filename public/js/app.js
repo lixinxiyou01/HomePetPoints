@@ -1247,6 +1247,10 @@
         const k = kids.find(x => String(x.ch.id) === String(b.dataset.ovBadge));
         if (k) openChildBadges(k.ch);
       });
+      // 家长表扬卡：写一句表扬，孩子下次打开应用会放烟花收到
+      $all('[data-ov-praise]').forEach(b => {
+        b.onclick = () => openPraiseModal(b.dataset.ovPraise, b.dataset.name || '孩子');
+      });
       // 今日答题明细
       $all('[data-qz-detail]').forEach(b => b.onclick = () => openQuizDetail(b.dataset.qzDetail, b.dataset.qzName));
       $all('[data-qw-open]').forEach(b => b.onclick = () => openWrongBook(b.dataset.qwOpen, b.dataset.qwName));
@@ -1276,9 +1280,51 @@
             <button class="btn btn-ghost btn-sm" onclick="location.hash='#/p/score'">记分</button>
             <button class="btn btn-ghost btn-sm" onclick="location.hash='#/p/pets'">宠物</button>
             <button class="btn btn-ghost btn-sm" data-ov-badge="${ch.id}">徽章</button>
+            <button class="btn btn-ghost btn-sm" data-ov-praise="${ch.id}" data-name="${esc(ch.nickname)}">表扬</button>
           </div>
         </div>
       </div>`;
+  }
+
+  // 家长表扬卡：选个图标 + 写一句话，孩子下次打开应用能看到烟花和表扬
+  function openPraiseModal(childId, name) {
+    const ICONS = ['🌟', '👏', '💪', '❤️', '🎉', '🏆'];
+    const PRESETS = ['你真棒！', '今天很自觉，继续保持～', '看到你的进步啦，加油！', '辛苦了，抱抱你～'];
+    let icon = ICONS[0];
+    modal({
+      title: `给「${esc(name)}」送一张表扬卡`,
+      body: `<div class="prs-box">
+        <div class="prs-icons">${ICONS.map((ic, i) => `<button type="button" class="prs-ic${i === 0 ? ' on' : ''}" data-prs-ic="${ic}" aria-label="表扬图标">${ic}</button>`).join('')}</div>
+        <input id="prs_msg" maxlength="120" placeholder="写一句表扬的话…" value="${esc(PRESETS[0])}" />
+        <div class="prs-presets">${PRESETS.map(p => `<button type="button" class="prs-ps" data-prs-ps="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <div class="hint">孩子下次打开应用会看到烟花和你的表扬～</div>
+      </div>`,
+      actions: [
+        { label: '取消', cls: 'btn-ghost' },
+        {
+          label: '送出表扬', cls: 'btn-primary', close: false,
+          onClick: async () => {
+            const inp = document.getElementById('prs_msg');
+            const msg = ((inp && inp.value) || '').trim();
+            if (!msg) { popup('写一句表扬的话吧'); return; }
+            try {
+              await api('/fun/praise', 'POST', { childId: Number(childId), message: msg, icon });
+              closeModal();
+              toast('表扬卡已送出，孩子打开应用就能看到啦');
+            } catch (e) { showError(e.message); }
+          },
+        },
+      ],
+    });
+    $all('[data-prs-ic]').forEach(b => {
+      b.onclick = () => {
+        icon = b.dataset.prsIc;
+        $all('[data-prs-ic]').forEach(x => x.classList.toggle('on', x === b));
+      };
+    });
+    $all('[data-prs-ps]').forEach(b => {
+      b.onclick = () => { const inp = document.getElementById('prs_msg'); if (inp) inp.value = b.dataset.prsPs; };
+    });
   }
 
   // ---------------- 家长：记分（含规则/奖励/成员） ----------------
@@ -2217,6 +2263,7 @@
     else if (hash.startsWith('#/c/mine')) childMine(screen);
     else childPet(screen);
     maybeQuizNudge();   // 每次打开应用检查一次今日任务，没做完就弹提醒
+    setTimeout(checkPraise, 1400);   // 有家长表扬卡时放烟花 + 展示（不抢答题提醒）
   }
 
   // ---------------- 孩子：每日答题 ----------------
@@ -2227,12 +2274,12 @@
   // 阅读理解：原文块默认展开，收起后跨题保持（孩子自己决定要不要一直看着原文）
   let QZ_PASSAGE_FOLD = false;
   const QZ_META = {
-    math: { icon: '🧮', sub: '口算题，直接在框里填答案' },
-    poem: { icon: '📖', sub: '从必背古诗里随机抽句，选出缺的那一句' },
-    idiom: { icon: '🀄', sub: '成语填字，或看释义选出正确的成语' },
-    word: { icon: '🔤', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
-    wordcraft: { icon: '📝', sub: '看词语，选出空缺的那个字' },
-    read: { icon: '📚', sub: '读一篇小短文，回答 5 个问题（一天 2 篇）' },
+    math: { icon: '🧮', tag: '口算', sub: '口算题，直接在框里填答案' },
+    poem: { icon: '📖', tag: '古诗', sub: '从必背古诗里随机抽句，选出缺的那一句' },
+    idiom: { icon: '🀄', tag: '成语', sub: '成语填字，或看释义选出正确的成语' },
+    word: { icon: '🔤', tag: '单词', sub: '看英语单词选中文意思，或看中文意思选英语单词' },
+    wordcraft: { icon: '📝', tag: '识字', sub: '看词语，选出空缺的那个字' },
+    read: { icon: '📚', tag: '阅读', sub: '读一篇小短文，回答 5 个问题（一天 2 篇）' },
   };
   // ---------------- 答题语音 ----------------
   // 音频由服务端预生成（/audio/quiz/*.mp3），Android WebView 不支持系统 TTS，只能走文件。
@@ -2407,7 +2454,11 @@
       closed = true;
       document.removeEventListener('keydown', onKey);
       ov.classList.add('out');
-      setTimeout(() => { if (ov.parentNode) ov.parentNode.removeChild(ov); if (go) navTo('#/c/quiz'); }, 240);
+      setTimeout(() => {
+        if (ov.parentNode) ov.parentNode.removeChild(ov);
+        if (go) navTo('#/c/quiz');
+        setTimeout(checkPraise, 500);
+      }, 240);
     }
     function onKey(e) { if (e.key === 'Escape') close(false); }
     document.addEventListener('keydown', onKey);
@@ -2424,7 +2475,9 @@
     try { st = await api('/quiz/status'); }
     catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
     const earned = Number(st.earnedToday) || 0;
-    const allDone = (st.types || []).every(t => (t.today && t.today.awarded) > 0);
+    const types = st.types || [];
+    const doneN = types.filter(t => (t.today && Number(t.today.awarded) > 0)).length;
+    const allDone = types.every(t => (t.today && t.today.awarded) > 0);
     box.innerHTML = `
       <div class="qz-hero ${allDone ? 'all' : ''}">
         <div class="qz-hero-l">
@@ -2432,6 +2485,20 @@
           <div class="qz-hero-s">${allDone ? '明天再来挑战，继续攒积分' : '每项做对就有积分，一天每项一次'}</div>
         </div>
         <div class="qz-hero-r"><b>+${earned}</b><span>今日已得</span></div>
+      </div>
+      <div class="qz-board ${allDone ? 'all' : ''}" id="qz_board">
+        <div class="qz-board-h"><span>📅 今日打卡盘</span><span>${allDone ? '🎉 全部点亮啦！' : `已点亮 ${doneN}/${types.length}`}</span></div>
+        <div class="qz-board-grid">
+          ${types.map(t => {
+            const ok = !!(t.today && Number(t.today.awarded) > 0);
+            const meta = QZ_META[t.type] || { icon: '✏️', tag: '' };
+            return `<div class="qzb-cell ${ok ? 'done' : ''}" title="${esc(t.name || '')}">
+              <span class="qzb-ic">${meta.icon}</span>
+              <span class="qzb-t">${esc(meta.tag || (t.name || '').slice(0, 2))}</span>
+              ${ok ? '<i class="qzb-tick">✓</i>' : ''}
+            </div>`;
+          }).join('')}
+        </div>
       </div>
       ${st.gradeSet ? '' : `<div class="qz-note">还没设置年级，暂时按 ${st.grade} 年级出题；家长可在「家庭设置 · 编辑孩子」里修改</div>`}
       <div class="qz-list">
@@ -2462,6 +2529,22 @@
         }).join('')}
       </div>
       <div class="qz-tip">💡 做错了可以反复练，但同一天每项只加一次分</div>`;
+    // 错题小怪兽：待复测的错题变成小怪兽，点一只就能去打败它（复测答对即打败）
+    const monsters = st.monsters || [];
+    if (monsters.length) {
+      const mcard = document.createElement('div');
+      mcard.className = 'monster-bar';
+      mcard.innerHTML = `
+        <div class="monster-h"><span>👾 错题小怪兽</span><span class="hint">答对一次打败一只</span></div>
+        <div class="monster-list">${monsters.map(m => `
+          <button type="button" class="monster-chip" data-monster="${esc(m.type)}" title="点我去打败它">
+            <span class="mc-ic">${m.icon}</span>
+            <span class="mc-n">${esc(m.name)}</span>
+            <span class="mc-hp">错过 ${Number(m.wrongCount) || 1} 次</span>
+          </button>`).join('')}</div>`;
+      box.appendChild(mcard);
+      mcard.querySelectorAll('[data-monster]').forEach(b => { b.onclick = () => startQuiz(box, b.dataset.monster); });
+    }
     const wrong = st.wrong || { pending: 0, fixed: 0, total: 0 };
     if (wrong.total) {
       const card = document.createElement('div');
@@ -2479,6 +2562,31 @@
       card.querySelector('#qz_wrong_open').onclick = () => openWrongBook(null, '我');
     }
     $all('.qz-go').forEach(b => b.onclick = () => startQuiz(box, b.dataset.qz));
+    celebrateAllDone(box, allDone);
+  }
+
+  // 今日打卡盘全部点亮：撒一次纸花（同一孩子同一天只庆祝一次）
+  function celebrateAllDone(box, allDone) {
+    if (!allDone) return;
+    const key = 'hpp_alldone_' + ((store.user && store.user.id) || 0) + '_' + todayKey();
+    let done = false;
+    try { done = !!localStorage.getItem(key); } catch (e) {}
+    if (done) return;
+    try { localStorage.setItem(key, '1'); } catch (e) {}
+    const board = box.querySelector('#qz_board');
+    if (!board) return;
+    SFX.play('win');
+    const COLORS = ['#ffd166', '#ff8fab', '#8ecae6', '#b5e48c', '#c8b6ff'];
+    for (let i = 0; i < 18; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'qzb-conf';
+      sp.style.left = (4 + Math.random() * 92).toFixed(1) + '%';
+      sp.style.background = COLORS[i % COLORS.length];
+      sp.style.animationDelay = (Math.random() * 0.6).toFixed(2) + 's';
+      sp.style.animationDuration = (1.1 + Math.random() * 0.8).toFixed(2) + 's';
+      board.appendChild(sp);
+      setTimeout(() => sp.remove(), 2400);
+    }
   }
 
   // 错题本弹窗（孩子看自己 / 家长看孩子）：待复测与已复测分两页
@@ -2880,6 +2988,13 @@
       : res.alreadyAwarded ? '今天的分已经拿过啦'
         : res.passed ? '达标了' : '再来一次会更好';
     SFX.play(res.passed ? 'win' : 'fail');   // 交卷结果：达标上扬、未达标柔和下行
+    // 记一笔交卷结果：回到宠物页时宠物会说一句「刚才的题我都看到啦」
+    try {
+      sessionStorage.setItem('hpp_quiz_done', JSON.stringify({
+        type: (r && r.type) || res.type || '', name: res.name || '',
+        passed: !!res.passed, perfect: res.total > 0 && res.correct === res.total,
+      }));
+    } catch (e) {}
     const sub = `答对 ${res.correct} / ${res.total} 题 · 达标线 ${res.passLine} 题`;
     const details = (res.details || []).slice().sort((a, b) => a.idx - b.idx);
     box.innerHTML = `
@@ -2896,7 +3011,8 @@
           ? `<div class="qz-gain">🎉 积分 +${res.awarded}</div>`
           : res.alreadyAwarded ? '<div class="qz-gain flat">今天的这项积分已经领过了</div>'
             : `<div class="qz-gain flat">答对 ${res.passLine} 题才能拿 ${res.score} 分，再试一次吧</div>`}
-        ${res.fixedNow > 0 ? `<div class="qz-fixed">📕 错题本又划掉 ${res.fixedNow} 题</div>` : ''}
+        ${res.monsterReward > 0 ? `<div class="qz-gain">👾 小怪兽全部打败！积分 +${res.monsterReward}</div>` : ''}
+        ${res.fixedNow > 0 ? `<div class="qz-fixed">📕 错题本又划掉 ${res.fixedNow} 题</div><div class="qz-fixed qz-monster-line">👾 打败了 ${res.fixedNow} 只小怪兽！</div>` : ''}
         <div class="qz-review">
           <div class="qz-review-h">${details.some(d => !d.ok) ? '错题回顾' : '答题回顾'}</div>
           ${details.some(d => !d.ok)
@@ -3178,6 +3294,162 @@
     });
   }
 
+  // ---------------- 趣味玩法：宠物气泡 / 点击动作 / 场景 / 翻牌 / 心愿 ----------------
+  let petSayTimer = null;
+  function petTalkLine(pet) {
+    const active = Number(pet.is_active) === 1;
+    if (!active) {
+      if (Number(pet.level) >= 10) return '🏆 我已经满级啦，随时可以换装给我看！';
+      return ['💤 我在休息，等你来接我～', '😴 休息中也能换装哦～', '🌙 叫我起来一起玩吧！'][Math.floor(Math.random() * 3)];
+    }
+    if (Number(pet.level) >= 10) return '🏆 我已经满级啦，超厉害的！';
+    const s = Number(pet.satiety) || 0;
+    const m = Number(pet.mood) || 0;
+    const c = Number(pet.clean) || 0;
+    if (s < 30) return '🍚 肚子饿得咕咕叫，想吃好吃的…';
+    if (c < 30) return '🫧 身上脏脏的，想洗个香喷喷的澡～';
+    if (m < 30) return '💤 有点没精神，陪我玩一会儿吧…';
+    if (s < 60) return '🍎 有点饿了，还有好吃的吗？';
+    if (m < 60) return '🎾 好想出去玩一会儿呀！';
+    const h = new Date().getHours();
+    if (h < 6) return '🌙 这么晚还没睡呀，早点休息哦～';
+    if (h < 11) return '☀️ 早上好呀，今天也要加油！';
+    if (h < 14) return '🍚 中午啦，记得好好吃饭～';
+    if (h < 18) return '🌈 下午好！写完作业来陪我玩吧～';
+    return '🌙 晚上好呀，今天过得开心吗？';
+  }
+  const PET_QUIPS = ['嘿嘿～ 再摸一下嘛！', '今天也要加油哦！', '我最喜欢和你在一起啦～', '转个圈给你看！', '要抱抱！', '我们一起变厉害吧！', '刚才在想你哦～'];
+  function sayPet(box, text, opts) {
+    const el = box.querySelector('#pet_say');
+    if (!el) return;
+    el.classList.toggle('ev', !!(opts && opts.event));
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(petSayTimer);
+    petSayTimer = setTimeout(() => el.classList.remove('on'), (opts && opts.ms) || 4500);
+  }
+  function bindPetTap(box) {
+    const canvas = box.querySelector('#pet-stage .pet-canvas');
+    if (!canvas) return;
+    const acts = ['tap-hop', 'tap-spin', 'tap-wiggle'];
+    let i = 0;
+    canvas.onclick = () => {
+      const cls = acts[i++ % acts.length];
+      canvas.classList.remove('tap-hop', 'tap-spin', 'tap-wiggle');
+      void canvas.offsetWidth;
+      canvas.classList.add(cls);
+      setTimeout(() => canvas.classList.remove(cls), 700);
+      SFX.play('tap');
+      sayPet(box, '💬 ' + PET_QUIPS[Math.floor(Math.random() * PET_QUIPS.length)], { ms: 2800 });
+    };
+  }
+  function initPetTalk(box, pet, eventR) {
+    const key = 'hpp_event_' + ((store.user && store.user.id) || 0) + '_' + todayKey();
+    let seen = false;
+    try { seen = !!localStorage.getItem(key); } catch (e) {}
+    let quizDone = null;
+    try {
+      quizDone = JSON.parse(sessionStorage.getItem('hpp_quiz_done') || 'null');
+      sessionStorage.removeItem('hpp_quiz_done');
+    } catch (e) {}
+    setTimeout(() => {
+      if (eventR && eventR.text && !seen) {
+        try { localStorage.setItem(key, '1'); } catch (e) {}
+        const extra = eventR.rewardText ? `（${eventR.rewardText}）` : '';
+        sayPet(box, `${eventR.icon || '✨'} ${eventR.text}${extra}`, { event: true, ms: 7000 });
+        SFX.play('prompt');
+      } else if (quizDone && quizDone.name) {
+        sayPet(box, quizDone.perfect ? `🎉 刚才「${quizDone.name}」全对！太厉害啦！`
+          : quizDone.passed ? `👏 刚才「${quizDone.name}」达标啦，真棒！`
+            : `💪 刚才「${quizDone.name}」差一点点，下次一定行！`, { ms: 5200 });
+      } else {
+        sayPet(box, petTalkLine(pet), { ms: 4200 });
+      }
+    }, 500);
+  }
+  function sceneNameOf(data) {
+    if (!data) return '云朵草地';
+    const s = (data.scenes || []).find(x => x.key === data.active);
+    return s ? s.name : '云朵草地';
+  }
+  function openSceneModal(data, box) {
+    const scenes = (data && data.scenes) || [];
+    if (!scenes.length) { popup('场景还没加载出来，稍后再试'); return; }
+    modal({
+      title: '🖼️ 场景装扮',
+      body: `<div class="scn-grid">${scenes.map(s => `
+        <button type="button" class="scn-card ${s.active ? 'on' : ''} ${s.unlocked ? '' : 'locked'}" data-scene="${esc(s.key)}">
+          <span class="scn-sw sbg-${esc(s.key)}"></span>
+          <span class="scn-n">${s.icon || '🖼️'} ${esc(s.name)}</span>
+          <span class="scn-d">${esc(s.desc || '')}</span>
+          <span class="scn-p">${s.active ? '使用中' : (s.unlocked ? '点击切换' : `${s.price} 分 · 点击解锁`)}</span>
+        </button>`).join('')}</div>
+        <div class="hint" style="text-align:center;margin-top:10px">解锁后的场景随时可以免费切换，换场景不影响宠物和状态</div>`,
+      actions: [{ label: '关闭', cls: 'btn-ghost' }],
+    });
+    $all('[data-scene]').forEach(el => {
+      el.onclick = async () => {
+        const key = el.dataset.scene;
+        const s = scenes.find(x => x.key === key);
+        if (!s || s.active || el.classList.contains('busy')) return;
+        if (s.unlocked) {
+          el.classList.add('busy');
+          try {
+            await api('/fun/scenes/' + key + '/active', 'POST');
+            closeModal();
+            SFX.play('select');
+            toast(`已切换到「${s.name}」`);
+            childPet(box);
+          } catch (e) { el.classList.remove('busy'); showError(e.message); }
+          return;
+        }
+        const yes = await confirmDialog('解锁场景', `花 ${s.price} 分解锁「${s.name}」并马上换上？`);
+        if (!yes) return;
+        try {
+          await api('/fun/scenes/' + key + '/unlock', 'POST');
+          closeModal();
+          SFX.play('win');
+          toast(`解锁成功！已切换到「${s.name}」`);
+          childPet(box);
+        } catch (e) { showError(e.message); }
+      };
+    });
+  }
+  function openFlipInfo(data) {
+    const r = (data && data.reward) || {};
+    const st = (data && data.stickers) || { all: [], owned: [] };
+    modal({
+      title: '🎴 每日翻牌小惊喜',
+      body: `<div class="flip-m">
+        <div class="flip-res">
+          <span class="flip-res-ic">${r.icon || '🎴'}</span>
+          <div><b>${esc(r.text || '今天已经翻过啦')}</b>
+          <div class="hint">累计翻牌 ${Number(data.totalDays) || 0} 天 · 再翻 ${Number(data.nextChestIn) || 7} 天开宝箱（+5 分）</div></div>
+        </div>
+        <div class="flip-st-h">我的贴纸 <span>${(st.owned || []).length}/${(st.all || []).length}</span></div>
+        <div class="flip-st-grid">${(st.all || []).map(s => `<span class="flip-st ${s.owned ? 'on' : ''}"><i>${s.icon}</i>${esc(s.name)}</span>`).join('')}</div>
+        <div class="hint" style="text-align:center;margin-top:8px">每天都能翻一张，翻到贴纸会收进收集册里～</div>
+      </div>`,
+      actions: [{ label: '知道啦', cls: 'btn-primary' }],
+    });
+  }
+  async function doFlip(box, btn) {
+    if (!btn || btn.classList.contains('busy')) return;
+    btn.classList.add('busy', 'flipping');
+    try {
+      const d = await api('/fun/flip', 'POST');
+      btn.classList.remove('flipping', 'hot');
+      btn.classList.add('done');
+      const text = (d.reward && d.reward.text) || '小惊喜';
+      btn.innerHTML = `<span class="fc-ic">🎴</span>${esc('今日翻牌：' + text)}`;
+      SFX.play(d.chest ? 'achieve' : (d.reward && d.reward.kind === 'points' ? 'coin' : 'win'));
+      if (d.chest) toast(`🎁 累计翻牌 ${d.totalDays} 天宝箱：+${d.chest.value} 分！`);
+      else toast(`翻到啦：${text}`);
+      btn.onclick = () => openFlipInfo(d);
+    } catch (e) { showError(e.message); }
+    finally { btn.classList.remove('busy'); }
+  }
+
   async function childPet(box) {
     box.innerHTML = '<div class="center-loading">加载中…</div>';
     try {
@@ -3188,14 +3460,36 @@
       const petMax = Number(pet.level) >= 10;
       let inv = [];
       try { inv = await api('/items/inventory'); } catch (e) { inv = []; }
+      // 趣味数据：场景 / 今日小事件 / 今日心愿 / 心愿单 / 翻牌（任何一个失败都不影响宠物页）
+      const [scenesR, eventR, wishR, wishlistR, flipR] = await Promise.all([
+        api('/fun/scenes').catch(() => null),
+        api('/fun/event').catch(() => null),
+        api('/fun/wish?petId=' + pet.id).catch(() => null),
+        api('/fun/wishlist').catch(() => null),
+        api('/fun/flip').catch(() => null),
+      ]);
+      const sceneKey = (scenesR && scenesR.active) || 'meadow';
+      const sceneName = sceneNameOf(scenesR);
       const species = (pet.template && pet.template.species) || 'rat';
       const actualStage = pet.stage ? pet.stage.stage : 1;
       const stage = petDisplayStage(pet);   // 舞台展示用的形象（可能是自选的往期形态）
       const suited = suitKeyOf(pet.equipment);
       const stageName = window.Zodiac ? window.Zodiac.stageLabel(actualStage) : '';
       const nextHint = actualStage < 2 ? 'Lv.5 进化' : actualStage < 3 ? 'Lv.10 终极进化' : '已是最强形态';
+      const flipChip = flipR
+        ? `<button type="button" class="fun-chip ${flipR.flipped ? 'done' : 'hot'}" id="btn_flip"><span class="fc-ic">🎴</span>${flipR.flipped ? esc('今日翻牌：' + ((flipR.reward && flipR.reward.text) || '已翻')) : '今日翻牌'}</button>`
+        : '';
+      const wishChip = wishR
+        ? `<button type="button" class="fun-chip ${wishR.fulfilled ? 'done' : 'hot'}" id="btn_wish"><span class="fc-ic">💝</span>${wishR.fulfilled ? '心愿已实现' : '心愿：' + esc(wishR.name)}</button>`
+        : '';
+      const wlList = (wishlistR && wishlistR.list) || [];
+      const wlBal = Number((wishlistR && wishlistR.balance) || 0);
+      const wlFirst = wlList.find(w => Number(w.price) > wlBal) || wlList[0];
+      const wlChip = wlFirst
+        ? `<button type="button" class="fun-chip" id="btn_wish_go"><span class="fc-ic">⭐</span>${Number(wlFirst.price) > wlBal ? esc('心愿：' + wlFirst.name + ' 还差 ' + (Number(wlFirst.price) - wlBal) + ' 分') : esc('心愿：' + wlFirst.name + ' 攒够啦')}</button>`
+        : '';
       box.innerHTML = `
-        <div class="pet-scene">
+        <div class="pet-scene sbg-${esc(sceneKey)}">
           <div class="pet-scene-bg"></div>
           ${petStatusHTML(pet)}
           <div class="scene-tools">
@@ -3204,6 +3498,7 @@
           <button type="button" class="scene-color${suited ? ' disabled' : ''}" id="btn_color" title="配色"><span>🎨</span>${suited ? '套装中禁用' : esc(petColorOf(pet.color_key).name)}</button>
         </div>
           <div class="pet-stage" id="pet-stage" data-species="${species}" data-stage="${stage}">
+            <div class="pet-bubble" id="pet_say" role="status" aria-live="polite"></div>
             <div class="pet-canvas">${petFigure(species, stage, pet.equipment, pet.color_key)}</div>
             <div class="fx-layer" id="fx-layer"></div>
           </div>
@@ -3217,6 +3512,7 @@
               : `<button type="button" class="btn btn-primary scene-start" id="btn_start_cultivate">${petMax ? '换一只宠物培养' : '开始培养这只'}</button>`}
           </div>
         </div>
+        ${`<div class="fun-bar"><button type="button" class="fun-chip" id="btn_scene" title="场景装扮"><span class="fc-ic">🖼️</span>${esc(sceneName)}</button>${flipChip}${wishChip}${wlChip}</div>`}
         <div class="hint" style="text-align:center;margin:-4px 0 14px">${petActive
           ? '每天最多抚摸 6 次（每次 +5 心情）· 喂食/清洁/玩耍消耗道具，对应状态已满时用不了'
           : (petMax ? '这只宠物已经满级，不用再培养了，状态也不会再下降；可以继续给它换装、改名字，想养别的就换一只' : '这只宠物在休息，状态不会下降；先开始培养，才能抚摸、喂食、清洁、玩耍')}</div>
@@ -3251,6 +3547,37 @@
       // 更换套装：场景左上角按钮 → 已穿则询问脱下，未穿则从背包挑选
       const suitBtn = document.getElementById('btn_suit');
       if (suitBtn) suitBtn.onclick = () => openSuitModal(pet, box);
+      // 场景装扮：弹窗里解锁/切换
+      const sceneBtn = document.getElementById('btn_scene');
+      if (sceneBtn) sceneBtn.onclick = () => openSceneModal(scenesR, box);
+      // 每日翻牌
+      const flipBtn = document.getElementById('btn_flip');
+      if (flipBtn && flipR) {
+        flipBtn.onclick = () => { if (flipR.flipped) openFlipInfo(flipR); else doFlip(box, flipBtn); };
+      }
+      // 宠物今日心愿
+      const wishBtn = document.getElementById('btn_wish');
+      if (wishBtn && wishR) {
+        wishBtn.onclick = async () => {
+          if (wishR.fulfilled) { popup('今天的心愿已经实现啦～'); return; }
+          if (!petActive) { popup('先开始培养这只宠物，才能帮它实现心愿'); return; }
+          const action = wishR.category === 'food' ? 'feed' : wishR.category === 'clean' ? 'clean' : 'play';
+          const owned = inv.find(i => Number(i.item_id) === Number(wishR.itemId) && Number(i.qty) > 0);
+          if (!owned) {
+            const yes = await confirmDialog('还没有' + (wishR.name || '这个道具'), `「${pet.pet_name}」今天的心愿是「${wishR.name}」，背包里暂时没有，去商城看看？`);
+            if (yes) navTo('#/c/shop');
+            return;
+          }
+          const yes = await confirmDialog('实现心愿', `用 1 个「${wishR.name}」帮「${pet.pet_name}」实现今天的心愿？实现后奖励 +${wishR.reward || 2} 分`);
+          if (!yes) return;
+          handleInteract(box, pet, action, wishR.itemId);
+        };
+      }
+      const wishGo = document.getElementById('btn_wish_go');
+      if (wishGo) wishGo.onclick = () => navTo('#/c/shop');
+      // 拍一拍宠物 + 说话气泡
+      bindPetTap(box);
+      initPetTalk(box, pet, eventR);
       // 宠物卡内事件：改名
       bindPetCard(box, pet);
       // 背包（已转移到宠物页）
@@ -3585,6 +3912,18 @@
     try {
       const d = await api('/pets/' + pet.id + '/interact', 'POST', itemId ? { action, itemId } : { action });
       playPetAnim(action, d);
+      // 互动时宠物说一句；顺便实现今日心愿
+      const actLine = { pat: '💗 好舒服呀～', feed: '🍚 啊呜啊呜，真好吃！', clean: '🫧 香喷喷的～', play: '🎾 耶！再来一次！' }[action] || '✨';
+      sayPet(box, d.wishFulfilled ? `💝 心愿实现啦！积分 +${d.wishReward || 0}` : actLine, { ms: 3400 });
+      if (d.wishFulfilled) {
+        const wb = box.querySelector('#btn_wish');
+        if (wb) {
+          wb.classList.remove('hot');
+          wb.classList.add('done');
+          wb.innerHTML = '<span class="fc-ic">💝</span>心愿已实现';
+        }
+        if (d.wishReward > 0) setTimeout(() => toast(`💝 心愿达成！积分 +${d.wishReward}`), 220);
+      }
       const pets = await api('/pets/mine');
       // 满级会自动结束培养，此后列表里可能没有 is_active 的宠物，按 id 找回同一只，别跳到别的宠物
       const np = pets.find(p => p.id === pet.id) || pets[0];
@@ -3727,10 +4066,71 @@
   }
 
   // ---------------- 孩子：商城 ----------------
+  // 心愿单：商城卡片右上角 ☆，加入后显示「还差 X 分」进度条；买到/领养后服务端自动移除
+  let shopWishSet = new Set();
+  function wishKey(kind, id) { return kind + ':' + id; }
+  function wishHintHTML(price, balance) {
+    const pct = price > 0 ? Math.min(100, Math.round(balance / price * 100)) : 100;
+    return `<span class="wish-bar"><i style="width:${pct}%"></i></span>${balance >= price ? '积分够啦，可以带回家啦！' : '还差 ' + (price - balance) + ' 分'}`;
+  }
+  function currentShopBalance() {
+    const b = document.getElementById('shop_balance');
+    return b ? Number(b.dataset.balance) || 0 : 0;
+  }
+  function applyWishUI(kind, id, wished, balance) {
+    const key = wishKey(kind, id);
+    if (wished) shopWishSet.add(key); else shopWishSet.delete(key);
+    $all(`.wish-btn[data-wish-kind="${kind}"][data-wish-id="${id}"]`).forEach(b => {
+      b.classList.toggle('on', wished);
+      b.textContent = wished ? '★' : '☆';
+      b.title = wished ? '移除心愿单' : '加入心愿单';
+      b.setAttribute('aria-label', wished ? '移除心愿单' : '加入心愿单');
+    });
+    $all(`[data-wish-hint="${key}"]`).forEach(h => {
+      const price = Number(h.dataset.wishPrice) || 0;
+      const bal = balance == null ? currentShopBalance() : balance;
+      if (!wished) { h.style.display = 'none'; h.innerHTML = ''; return; }
+      h.style.display = '';
+      h.innerHTML = wishHintHTML(price, bal);
+    });
+  }
+  async function toggleWish(kind, id, btn) {
+    if (!btn || btn.classList.contains('busy')) return;
+    const key = wishKey(kind, id);
+    const wished = shopWishSet.has(key);
+    btn.classList.add('busy');
+    try {
+      if (wished) {
+        await api('/fun/wishlist/' + kind + '/' + id, 'DELETE');
+        applyWishUI(kind, id, false);
+        SFX.play('select');
+        toast('已从心愿单移除');
+      } else {
+        await api('/fun/wishlist', 'POST', { kind, refId: id });
+        applyWishUI(kind, id, true);
+        SFX.play('select');
+        toast('已加入心愿单，攒够积分就能带回家啦');
+      }
+    } catch (e) { showError(e.message); }
+    finally { btn.classList.remove('busy'); }
+  }
+  function bindWishButtons(root) {
+    $all('.wish-btn', root || document).forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        toggleWish(b.dataset.wishKind, Number(b.dataset.wishId), b);
+      };
+    });
+  }
+
   async function childShop(box) {
     box.innerHTML = '<div class="center-loading">加载中…</div>';
     try {
-      const [items, pets, summary, rewards] = await Promise.all([api('/items'), api('/pets/mine'), api('/points/summary'), api('/rewards')]);
+      const [items, pets, summary, rewards, wish] = await Promise.all([
+        api('/items'), api('/pets/mine'), api('/points/summary'), api('/rewards'),
+        api('/fun/wishlist').catch(() => ({ list: [] })),
+      ]);
+      shopWishSet = new Set(((wish && wish.list) || []).map(w => wishKey(w.kind, w.refId)));
       box.innerHTML = `
         <div class="shop-top">
           <div class="h2" style="margin:0">商城</div>
@@ -3825,14 +4225,21 @@
         const thumb = `<img class="tpl-3d" src="${petArt(t.species, 1)}@256.png" data-species="${esc(t.species)}" data-stage="1" data-info="${t.id}" alt="" draggable="false" />`;
         const own = owned.has(t.id);
         const rareCls = 'rar-' + (t.rarity || 'common');
+        const wished = shopWishSet.has(wishKey('pet', t.id));
+        const priceTxt = t.price === 0 ? '免费' : t.price + ' 分';
+        const wishBtn = own ? '' : `<button type="button" class="wish-btn ${wished ? 'on' : ''}" data-wish-kind="pet" data-wish-id="${t.id}" title="${wished ? '移除心愿单' : '加入心愿单'}" aria-label="${wished ? '移除心愿单' : '加入心愿单'}">${wished ? '★' : '☆'}</button>`;
+        const wishHint = own ? '' : `<div class="wish-hint" data-wish-hint="pet:${t.id}" data-wish-price="${t.price}" style="${wished ? '' : 'display:none'}">${wished ? wishHintHTML(t.price, balance) : ''}</div>`;
         return `<div class="tpl-card ${rareCls} ${own ? 'owned' : ''}">
+          ${wishBtn}
           <div class="tpl-thumb">${thumb}</div>
           <div class="tpl-name">${esc(t.name)}</div>
           <div class="tpl-rar"><span class="tag ${rar.cls}">${rar.text}</span></div>
-          <div class="tpl-price">${t.price === 0 ? '免费' : t.price + ' 分'}</div>
+          <div class="tpl-price">${priceTxt}</div>
           ${own ? '<div class="tpl-own">已拥有</div>' : `<button class="btn btn-primary btn-sm" data-adopt="${t.id}" data-price="${t.price}" data-name="${esc(t.name)}" ${balance < t.price ? 'disabled' : ''}>领养</button>`}
+          ${wishHint}
         </div>`;
       }).join('') + '</div>';
+      bindWishButtons(el);
       // 列表「领养」按钮：先确认再扣分
       $all('[data-adopt]').forEach(b => b.onclick = () => {
         openAdoptConfirm(Number(b.dataset.adopt), b.dataset.name || '宠物', Number(b.dataset.price || 0));
@@ -3916,8 +4323,11 @@
     const cats = Object.keys(groups);
     if (!cats.length) { el.innerHTML = '<div class="empty">暂无可购买道具</div>'; return; }
     const liveBalance = () => { const b = $('#shop_balance'); return b ? Number(b.dataset.balance) || 0 : 0; };
-    const cardHtml = (i) => `
+    const cardHtml = (i) => {
+      const wished = shopWishSet.has(wishKey('item', i.id));
+      return `
       <div class="item-card rar-${i.rarity || 'common'}">
+        <button type="button" class="wish-btn ${wished ? 'on' : ''}" data-wish-kind="item" data-wish-id="${i.id}" title="${wished ? '移除心愿单' : '加入心愿单'}" aria-label="${wished ? '移除心愿单' : '加入心愿单'}">${wished ? '★' : '☆'}</button>
         <div class="it-thumb" data-item-info="${i.id}">${itemIcon(i)}</div>
         <div class="it-name">${esc(i.name)}</div>
         <div class="it-desc">${esc(i.description || '')}</div>
@@ -3926,7 +4336,9 @@
           <span class="it-price">${i.price} 分</span>
           <button class="btn btn-primary btn-sm" data-buy="${i.id}" data-price="${i.price}" data-cat="${i.category}" data-name="${esc(i.name)}" ${liveBalance() < i.price ? 'disabled' : ''}>购买</button>
         </div>
+        <div class="wish-hint" data-wish-hint="item:${i.id}" data-wish-price="${i.price}" style="${wished ? '' : 'display:none'}">${wished ? wishHintHTML(i.price, liveBalance()) : ''}</div>
       </div>`;
+    };
     // 每个分类一个面板，全部渲染进 DOM（仅显隐切换）；用品面板内带批量购买提示
     const panelHtml = (c) => `
       <div class="shop-cat-panel" data-panel="${c}" ${c === cats[0] ? '' : 'style="display:none"'}>
@@ -3998,6 +4410,7 @@
             ],
       });
     });
+    bindWishButtons(el);
   }
   // 购买成功后只做局部更新：余额、按钮禁用态、背包列表。
   // 绝不整页重渲染——innerHTML 替换会让页面坍塌回顶（用户反馈「购买后跳到页面顶部」）。
@@ -4005,6 +4418,12 @@
     const bal = document.getElementById('shop_balance');
     if (bal) { bal.textContent = money(balance) + ' 分'; bal.dataset.balance = balance; }
     $all('#item_list [data-buy]').forEach(b => { b.disabled = balance < Number(b.dataset.price); });
+    // 心愿单进度条跟着余额刷新
+    $all('.wish-hint[data-wish-hint]').forEach(h => {
+      if (h.style.display === 'none') return;
+      const price = Number(h.dataset.wishPrice) || 0;
+      h.innerHTML = wishHintHTML(price, balance);
+    });
   }
   // 领养（确认窗点「确认领养」后执行）
   async function doAdopt(tplId) {
@@ -4028,6 +4447,8 @@
       toast(qty > 1 ? `购买成功 ×${qty}！余额 ${d.balance}` : `购买成功！余额 ${d.balance}`);
       closeModal();
       refreshShopAfterBuy(d.balance);
+      // 买到了 → 自动从心愿单移除（服务端已删，这里同步页面）
+      applyWishUI('item', itemId, false, d.balance);
     } catch (e) { showError(e.message); }
   }
   // 用品批量购买弹窗：数量步进器 + 实时合计 + 最多可买提示
@@ -4129,6 +4550,69 @@
       renderList(t.dataset.cat);
     });
     renderList('all');
+  }
+
+  // ---------------- 家长表扬卡（孩子端烟花展示） ----------------
+  let praiseBusy = false;
+  async function checkPraise() {
+    if (praiseBusy) return;
+    if (!store.token || !store.user || store.user.role !== 'child') return;
+    if (currentHash().startsWith('#/c/quiz')) return;      // 答题时不打断
+    if (document.querySelector('.qn-overlay, .ach-overlay, .prz-ov, .lvup-ov, .evo-overlay')) return;
+    if (document.querySelector('#modal:not(.hidden)')) return;
+    let res;
+    try { res = await api('/fun/praise/pending'); } catch (e) { return; }
+    const list = (res && res.list) || [];
+    if (!list.length) return;
+    if (document.querySelector('.qn-overlay, .ach-overlay, .prz-ov, .lvup-ov, .evo-overlay')) return;
+    praiseBusy = true;
+    showPraise(list[0], () => { praiseBusy = false; setTimeout(checkPraise, 700); });
+  }
+  function showPraise(p, next) {
+    const ov = document.createElement('div');
+    ov.className = 'prz-ov';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', '家长表扬');
+    ov.innerHTML = `
+      <div class="prz-card">
+        <div class="prz-rays" aria-hidden="true"></div>
+        <div class="prz-icon">${esc(p.icon || '🌟')}</div>
+        <div class="prz-kicker">${esc(p.parentName || '家长')} 的表扬</div>
+        <div class="prz-msg">${esc(p.message || '')}</div>
+        <div class="prz-pet" id="prz_pet"></div>
+        <button type="button" class="btn btn-primary prz-ok">收到啦！</button>
+      </div>`;
+    const COLORS = ['#ffd166', '#ff8fab', '#8ecae6', '#b5e48c', '#c8b6ff'];
+    for (let i = 0; i < 12; i++) {
+      const f = document.createElement('span');
+      f.className = 'prz-fw';
+      f.style.left = (6 + Math.random() * 88).toFixed(1) + '%';
+      f.style.top = (6 + Math.random() * 56).toFixed(1) + '%';
+      f.style.animationDelay = (Math.random() * 0.9).toFixed(2) + 's';
+      f.style.setProperty('--c', COLORS[i % COLORS.length]);
+      ov.appendChild(f);
+    }
+    document.body.appendChild(ov);
+    SFX.play('achieve');
+    // 宠物在表扬卡里转圈圈
+    api('/pets/mine').then((pets) => {
+      const pet = pets && pets[0];
+      const el = ov.querySelector('#prz_pet');
+      if (!pet || !el) return;
+      const sp = (pet.template && pet.template.species) || 'rat';
+      el.innerHTML = `<img src="${petArt(sp, petDisplayStage(pet))}.png" alt="" draggable="false" />`;
+    }).catch(() => {});
+    let closed = false;
+    const close = async () => {
+      if (closed) return;
+      closed = true;
+      ov.classList.add('out');
+      try { await api('/fun/praise/' + p.id + '/ack', 'POST'); } catch (e) {}
+      setTimeout(() => { ov.remove(); if (next) next(); }, 260);
+    };
+    ov.querySelector('.prz-ok').onclick = close;
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   }
 
   // ---------------- 孩子：我的 ----------------
@@ -4398,6 +4882,26 @@
     });
   }
 
+  // 成长回忆册：把领养 / 升级 / 满分 / 套装 / 徽章…自动记成一条条小回忆
+  function milestoneHTML(m) {
+    const t = m && m.time ? String(fmtTime(m.time)).slice(0, 5) : '';
+    return `<div class="mb-item">
+      <span class="mb-ic">${esc((m && m.icon) || '✨')}</span>
+      <span class="mb-main"><b>${esc((m && m.title) || '')}</b>${m && m.detail ? `<i>${esc(m.detail)}</i>` : ''}</span>
+      <span class="mb-time">${esc(t)}</span>
+    </div>`;
+  }
+  function openMilestonesModal(list) {
+    const items = (list || []).slice();
+    modal({
+      title: '📖 成长回忆册',
+      body: `<div class="mb-list">${items.length
+        ? items.map(milestoneHTML).join('')
+        : '<div class="empty">故事刚刚开始，去做一件新鲜事吧～</div>'}</div>`,
+      actions: [{ label: '合上回忆册', cls: 'btn-primary' }],
+    });
+  }
+
   async function childMine(box) {
     box.innerHTML = '<div class="center-loading">加载中…</div>';
     // 退出按钮独立于数据加载：即使接口失败也必须能退出
@@ -4405,8 +4909,13 @@
     let body;
     let badges = [];
     let badgeEvents = [];
+    let memories = [];
     try {
-      const [summary, redemptions] = await Promise.all([api('/points/summary'), api('/redemptions')]);
+      const [summary, redemptions, ms] = await Promise.all([
+        api('/points/summary'), api('/redemptions'),
+        api('/fun/milestones').catch(() => ({ list: [] })),
+      ]);
+      memories = (ms && ms.list) || [];
       const badgeRes = await api('/badges/mine').catch(() => null);
       badges = (badgeRes && badgeRes.badges) || [];
       badgeEvents = (badgeRes && badgeRes.events) || [];
@@ -4424,6 +4933,13 @@
           <div class="stat-box"><div class="v earn">+${money(summary.totalEarn)}</div><div class="l">累计获得</div></div>
           <div class="stat-box"><div class="v spend">-${money(summary.totalSpend)}</div><div class="l">累计支出</div></div>
           <div class="stat-box"><div class="v">${summary.redeemCount}</div><div class="l">兑换次数</div></div>
+        </div>
+        <div class="card mb-card">
+          <div class="row-between"><b>📖 成长回忆册</b><span class="hint">${memories.length ? `已记录 ${memories.length} 件小事` : '故事刚刚开始'}</span></div>
+          ${memories.length
+            ? `<div class="mb-list mb-mini">${memories.slice(0, 3).map(milestoneHTML).join('')}</div>
+               ${memories.length > 3 ? `<button type="button" class="btn btn-ghost btn-sm mb-open" id="mb_open">翻开全部 ${memories.length} 条回忆</button>` : ''}`
+            : '<div class="hint" style="margin-top:6px">领养宠物、升级、答题满分……每一件都会被悄悄记下来</div>'}
         </div>
         ${badgeWallHTML(badges)}
         <div class="card">
@@ -4452,6 +4968,9 @@
       sfxBtn.textContent = on ? '已开启' : '已关闭';
       toast(on ? '音效已开启' : '音效已关闭');
     };
+    // 成长回忆册：翻开全部
+    const mbOpen = document.getElementById('mb_open');
+    if (mbOpen) mbOpen.onclick = () => openMilestonesModal(memories);
     // 新徽章/升级：全屏成就弹窗（优先 events，其次未读标记兜底）
     const newOnes = badges.filter(b => Number(b.is_new) === 1);
     if (badgeEvents.length || newOnes.length) {

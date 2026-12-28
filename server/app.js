@@ -19,6 +19,7 @@ const statsRoutes = require('./routes/stats');
 const todoRoutes = require('./routes/todos');
 const badgeRoutes = require('./routes/badges');
 const quizRoutes = require('./routes/quiz');
+const funRoutes = require('./routes/fun');
 const platformRoutes = require('./routes/platform');
 
 const app = express();
@@ -56,6 +57,7 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/todos', todoRoutes);
 app.use('/api/badges', badgeRoutes);
 app.use('/api/quiz', quizRoutes);
+app.use('/api/fun', funRoutes);
 app.use('/api/platform', platformRoutes);
 
 app.use('/api', (req, res) => fail(res, Err.NOTFOUND, '接口不存在'));

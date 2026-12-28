@@ -12,9 +12,14 @@ const { evaluateBadges } = require('../services/badge');
 const asyncHandler = require('../utils/handler');
 const quiz = require('../services/quiz');
 const { audioOf } = require('../services/quizAudio');
+const fun = require('../services/fun');
 
 const T = quiz.TYPES;
 const keys = quiz.TYPE_KEYS;
+// 错题小怪兽：按题型给待复测错题起个怪兽名（纯展示用）
+const MONSTER_NAME = { math: '算数怪', poem: '古诗怪', idiom: '成语怪', word: '单词怪', wordcraft: '生字怪', read: '阅读怪' };
+const MONSTER_ICON = { math: '👹', poem: '👻', idiom: '🐉', word: '👾', wordcraft: '🦖', read: '🦑' };
+const MONSTER_CLEAR_REWARD = 2;
 
 // 取孩子年级和当天成绩概况
 async function loadProfile(uid) {
@@ -156,6 +161,19 @@ router.get('/status', authenticate, asyncHandler(async (req, res) => {
     mode: T[k].mode,
     today: prof.today[k] || { tries: 0, best: 0, total: 0, awarded: 0 },
   }));
+  // 错题小怪兽：待复测的错题最多显示 6 只（复测答对 = 打败一只）
+  const [monRows] = await pool.execute(
+    `SELECT id, type, wrong_count FROM quiz_wrong
+      WHERE user_id = ? AND status = 'new'
+      ORDER BY wrong_count DESC, last_wrong_at ASC, id ASC LIMIT 6`,
+    [req.user.userId]
+  );
+  const monsters = monRows.map((r) => ({
+    id: r.id, type: r.type,
+    name: MONSTER_NAME[r.type] || '小怪兽',
+    icon: MONSTER_ICON[r.type] || '👾',
+    wrongCount: Number(r.wrong_count) || 1,
+  }));
   return ok(res, {
     grade: prof.grade,
     gradeSet: prof.gradeSet,
@@ -163,6 +181,7 @@ router.get('/status', authenticate, asyncHandler(async (req, res) => {
     balance: acc.length ? acc[0].balance : 0,
     earnedToday: types.reduce((s, t) => s + (t.today.awarded || 0), 0),
     wrong,
+    monsters,
     drafts,
     types,
   });
@@ -385,6 +404,8 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
         score: conf.score,
         balance: acc0.length ? acc0[0].balance : 0,
         details: details0 || [],
+        monsterCleared: false,
+        monsterReward: 0,
       });
     }
   }
@@ -470,6 +491,40 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
         if (up.affectedRows) fixedNow++;
       }
     }
+    // 错题小怪兽：本次复测答对划掉了一些错题，若待复测清零 → 今日小勇士奖励（每天一次，幂等）
+    let monsterCleared = false;
+    let monsterReward = 0;
+    if (fixedNow > 0) {
+      const [pend] = await conn.execute(
+        "SELECT COUNT(*) AS c FROM quiz_wrong WHERE user_id = ? AND status = 'new'", [req.user.userId]
+      );
+      if (Number(pend[0].c) === 0) {
+        const mtx = await postTransaction(conn, {
+          familyId: req.user.familyId, userId: req.user.userId, delta: MONSTER_CLEAR_REWARD, type: 'bonus',
+          ruleName: '打败错题小怪兽', bizType: 'monster', remark: `清空错题小怪兽 +${MONSTER_CLEAR_REWARD}`,
+          operatorId: req.user.userId, idempotencyKey: `monster:${req.user.userId}:${day}`,
+        });
+        monsterCleared = true;
+        if (!mtx.duplicated) monsterReward = MONSTER_CLEAR_REWARD;
+        await fun.addMilestone(conn, {
+          familyId: req.user.familyId, userId: req.user.userId, kind: 'monster', refKey: 'first',
+          title: '第一次打败所有错题小怪兽', detail: '错题本里的待复测全部清空', icon: '👾',
+        });
+      }
+    }
+    // 成长回忆册：第一次通过某题型 / 第一次满分
+    if (passed) {
+      await fun.addMilestone(conn, {
+        familyId: req.user.familyId, userId: req.user.userId, kind: 'quiz', refKey: type,
+        title: `第一次通过「${conf.name}」`, detail: `${correct}/${total} 题达标`, icon: '📚',
+      });
+      if (correct === total) {
+        await fun.addMilestone(conn, {
+          familyId: req.user.familyId, userId: req.user.userId, kind: 'perfect', refKey: type,
+          title: `「${conf.name}」第一次满分！`, detail: '全部答对，太厉害了', icon: '💯',
+        });
+      }
+    }
     let awarded = 0;
     let duplicated = false;
     if (passed) {
@@ -493,7 +548,7 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
         await conn.execute('UPDATE quiz_attempt SET awarded = ? WHERE id = ?', [awarded, ins.insertId]);
       }
     }
-    return { attemptId: ins.insertId, awarded, duplicated, fixedNow };
+    return { attemptId: ins.insertId, awarded, duplicated, fixedNow, monsterCleared, monsterReward };
   });
 
   if (r.awarded > 0) {
@@ -515,6 +570,8 @@ router.post('/submit', authenticate, asyncHandler(async (req, res) => {
     score: conf.score,
     balance: acc.length ? acc[0].balance : 0,
     fixedNow: r.fixedNow,      // 本次复测答对、从错题本里销掉几题
+    monsterCleared: r.monsterCleared,   // 本次把待复测错题清空了（可领小勇士奖励）
+    monsterReward: r.monsterReward,     // 本次实际发放的小勇士奖励（当天已领过则为 0）
     wrong: await wrongCounts(req.user.userId),
     details,
   });

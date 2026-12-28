@@ -1,0 +1,246 @@
+// 趣味性玩法服务：每日翻牌、宠物小事件、场景装扮、心愿、成长回忆册、家长表扬
+// 约定：所有随机奖励都能用幂等键兜底；不发负数、不扣分；奖励以小额积分 / 心情 / 贴纸为主
+const pool = require('../db');
+const { postTransaction } = require('./account');
+const { beijingDay, TYPES } = require('./quiz');
+
+// ---------------- 场景装扮 ----------------
+// 默认 meadow 免费；其余用积分解锁（价格 20~35，不能为 0，避免 delta=0 流水）
+const SCENES = [
+  { key: 'meadow', name: '云朵草地', desc: '默认小屋，软绵绵的云朵草地', price: 0, icon: '🌤️' },
+  { key: 'beach', name: '海边沙滩', desc: '海浪、沙滩和暖暖的太阳', price: 20, icon: '🏖️' },
+  { key: 'starry', name: '星空夜晚', desc: '满天小星星陪着它入睡', price: 25, icon: '🌌' },
+  { key: 'snow', name: '雪地冬日', desc: '雪花飘呀飘，像在过冬天', price: 25, icon: '❄️' },
+  { key: 'candy', name: '糖果乐园', desc: '粉色糖果屋，甜甜的味道', price: 30, icon: '🍬' },
+  { key: 'space', name: '太空探险', desc: '在星球之间快乐散步', price: 35, icon: '🚀' },
+];
+const sceneOf = (key) => SCENES.find((s) => s.key === key) || null;
+
+// ---------------- 每日翻牌奖励 ----------------
+const STICKERS = [
+  { key: 'star', name: '小星星', icon: '⭐' },
+  { key: 'rainbow', name: '小彩虹', icon: '🌈' },
+  { key: 'candy', name: '小糖果', icon: '🍬' },
+  { key: 'flower', name: '小花朵', icon: '🌸' },
+  { key: 'crown', name: '小皇冠', icon: '👑' },
+  { key: 'rocket', name: '小火箭', icon: '🚀' },
+  { key: 'cloud', name: '小云朵', icon: '☁️' },
+  { key: 'dino', name: '小恐龙', icon: '🦖' },
+];
+// 权重表：积分偏少（防通胀），贴纸最多（收集乐趣），心情其次
+const FLIP_TABLE = [
+  { kind: 'points', value: 1, weight: 20 },
+  { kind: 'points', value: 2, weight: 10 },
+  { kind: 'points', value: 3, weight: 4 },
+  { kind: 'mood', value: 15, weight: 24 },
+  { kind: 'sticker', value: 0, weight: 42 },
+];
+const FLIP_CHEST_DAYS = 7;
+const FLIP_CHEST_POINTS = 5;
+function nextChestIn(totalDays) {
+  return FLIP_CHEST_DAYS - (Number(totalDays || 0) % FLIP_CHEST_DAYS);
+}
+
+function pickWeighted(list) {
+  const total = list.reduce((s, r) => s + r.weight, 0);
+  let roll = Math.random() * total;
+  for (const r of list) {
+    if (roll < r.weight) return r;
+    roll -= r.weight;
+  }
+  return list[list.length - 1];
+}
+
+function pickFlipReward({ hasActivePet, ownedStickerIdx }) {
+  const list = FLIP_TABLE.filter((r) => r.kind !== 'mood' || hasActivePet);
+  const pick = pickWeighted(list);
+  if (pick.kind === 'sticker') {
+    let idxs = STICKERS.map((_, i) => i).filter((i) => !(ownedStickerIdx || []).includes(i));
+    if (!idxs.length) idxs = STICKERS.map((_, i) => i);
+    const idx = idxs[Math.floor(Math.random() * idxs.length)];
+    return { kind: 'sticker', value: idx, icon: STICKERS[idx].icon, text: `贴纸「${STICKERS[idx].name}」` };
+  }
+  if (pick.kind === 'mood') {
+    return { kind: 'mood', value: pick.value, icon: '💗', text: `心情 +${pick.value}` };
+  }
+  const icon = pick.value >= 3 ? '🎉' : pick.value === 2 ? '💰' : '🪙';
+  return { kind: 'points', value: pick.value, icon, text: `积分 +${pick.value}` };
+}
+
+// ---------------- 宠物每日小事件 ----------------
+// {pet} 会被替换成宠物名字；带 reward 的才发奖（尽量小额，不扣分）
+const EVENTS = [
+  { key: 'star', icon: '⭐', title: '捡到小星星', text: '{pet}在门口捡到一颗亮晶晶的小星星！', reward: { kind: 'mood', value: 10 } },
+  { key: 'rainbow', icon: '🌈', title: '看见彩虹', text: '雨后的天空出现了彩虹，{pet}看呆了～', reward: { kind: 'mood', value: 8 } },
+  { key: 'breeze', icon: '🍃', title: '微风拂面', text: '一阵凉凉的微风吹过来，{pet}舒服地眯起了眼睛。', reward: { kind: 'mood', value: 6 } },
+  { key: 'butterfly', icon: '🦋', title: '蝴蝶来访', text: '一只小蝴蝶飞过来停在{pet}的鼻尖上，又飞走啦！', reward: { kind: 'mood', value: 8 } },
+  { key: 'poem', icon: '📜', title: '想听古诗', text: '{pet}晃着脑袋说：好想听你背一首古诗呀！', reward: null },
+  { key: 'ball', icon: '🎾', title: '想玩球', text: '{pet}盯着柜子上的小球看，好像很想玩一会儿。', reward: null },
+  { key: 'clean', icon: '🛁', title: '想洗香香', text: '{pet}在地上打了个滚，沾了点灰，想洗个香喷喷的澡～', reward: null },
+  { key: 'treasure', icon: '🪙', title: '发现小宝藏', text: '{pet}在沙发缝里发现了一枚亮闪闪的金币！', reward: { kind: 'points', value: 1 } },
+];
+const pickEvent = () => EVENTS[Math.floor(Math.random() * EVENTS.length)];
+
+// ---------------- 宠物心愿 ----------------
+const WISH_REWARD = 2;   // 实现心愿 +2 分
+const WISH_CATS = ['food', 'clean', 'toy'];
+
+async function ensurePetWish(exec, { familyId, userId, petId }) {
+  const day = beijingDay();
+  const [pets] = await exec.execute(
+    'SELECT id, pet_name, is_active FROM user_pet WHERE id = ? AND user_id = ? AND family_id = ?',
+    [petId, userId, familyId]
+  );
+  if (!pets.length) return null;
+  const [rows] = await exec.execute(
+    'SELECT * FROM pet_wish WHERE user_pet_id = ? AND biz_date = ?', [petId, day]
+  );
+  if (rows.length) return Object.assign({}, rows[0], { pet: pets[0] });
+  const [items] = await exec.execute(
+    `SELECT it.id, it.code, it.name, it.category FROM item_template it
+       LEFT JOIN family_item_setting s ON s.item_id = it.id AND s.family_id = ?
+      WHERE it.enabled = 1 AND COALESCE(s.enabled, 1) = 1
+        AND it.category IN ('food','clean','toy') ORDER BY RAND() LIMIT 1`,
+    [familyId]
+  );
+  if (!items.length) return null;
+  const it = items[0];
+  try {
+    await exec.execute(
+      `INSERT INTO pet_wish (family_id, user_id, user_pet_id, biz_date, item_id, item_code, item_name, item_category)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [familyId, userId, petId, day, it.id, it.code || '', it.name, it.category]
+    );
+  } catch (e) {
+    if (e.code !== 'ER_DUP_ENTRY') throw e;
+  }
+  const [rows2] = await exec.execute(
+    'SELECT * FROM pet_wish WHERE user_pet_id = ? AND biz_date = ?', [petId, day]
+  );
+  return rows2.length ? Object.assign({}, rows2[0], { pet: pets[0] }) : null;
+}
+
+// 消费 1 件道具后：若是这只宠物今天的心愿 → 标记实现 + 发 +2 分（幂等）
+async function fulfillWishIfMatch(conn, { familyId, userId, petId, itemId }) {
+  const day = beijingDay();
+  const [w] = await conn.execute(
+    'SELECT id, item_id, item_name FROM pet_wish WHERE user_pet_id = ? AND biz_date = ? AND fulfilled = 0 LIMIT 1',
+    [petId, day]
+  );
+  if (!w.length || Number(w[0].item_id) !== Number(itemId)) return { fulfilled: false, reward: 0 };
+  const [up] = await conn.execute(
+    'UPDATE pet_wish SET fulfilled = 1, fulfilled_at = NOW() WHERE id = ? AND fulfilled = 0', [w[0].id]
+  );
+  if (!up.affectedRows) return { fulfilled: false, reward: 0 };
+  const tx = await postTransaction(conn, {
+    familyId, userId, delta: WISH_REWARD, type: 'bonus', ruleName: '实现宠物心愿', bizType: 'wish',
+    remark: `实现心愿：${w[0].item_name} +${WISH_REWARD}`, operatorId: userId,
+    idempotencyKey: `wish:${userId}:${petId}:${day}`,
+  });
+  await addMilestone(conn, {
+    familyId, userId, kind: 'wish', refKey: 'first', title: '第一次实现宠物心愿',
+    detail: `用「${w[0].item_name}」满足了它的心愿`, icon: '💝',
+  });
+  return { fulfilled: true, reward: tx.duplicated ? 0 : WISH_REWARD, balance: tx.balanceAfter };
+}
+
+// ---------------- 成长回忆册 ----------------
+// exec 可以是 pool 或事务 conn；INSERT IGNORE 保证同一件事只记一次
+async function addMilestone(exec, { familyId, userId, kind, refKey, title, detail, icon, at }) {
+  try {
+    await exec.execute(
+      `INSERT IGNORE INTO user_milestone (family_id, user_id, kind, ref_key, title, detail, icon, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [familyId, userId, kind, String(refKey).slice(0, 48), String(title).slice(0, 60),
+        String(detail || '').slice(0, 160), String(icon || '').slice(0, 16), at || new Date()]
+    );
+  } catch (e) {
+    // 回忆册写入失败不能影响主流程
+    if (e && e.code === 'ER_DUP_ENTRY') return;
+    console.error('[milestone]', e && e.message ? e.message : e);
+  }
+}
+
+// 把已有的领养 / 升级 / 满分 / 套装 / 徽章补记成回忆（老账号打开回忆册也能看到）
+async function ensureDerivedMilestones(userId, familyId) {
+  const q = async (sql, params) => {
+    const [r] = await pool.execute(sql, params);
+    return r;
+  };
+  const pets = await q(
+    'SELECT id, pet_name, adopted_at FROM user_pet WHERE user_id = ? AND family_id = ? ORDER BY adopted_at, id',
+    [userId, familyId]
+  );
+  for (const p of pets) {
+    await addMilestone(pool, {
+      familyId, userId, kind: 'adopt', refKey: 'pet:' + p.id,
+      title: `领养了「${p.pet_name}」`, detail: '从今天起，它就是你的家人啦', icon: '🐾', at: p.adopted_at,
+    });
+  }
+  const quizFirst = await q(
+    `SELECT type, MIN(created_at) AS t FROM quiz_attempt
+      WHERE user_id = ? AND correct >= pass_line GROUP BY type`,
+    [userId]
+  );
+  for (const r of quizFirst) {
+    const nm = (TYPES[r.type] && TYPES[r.type].name) || r.type;
+    await addMilestone(pool, {
+      familyId, userId, kind: 'quiz', refKey: r.type,
+      title: `第一次通过「${nm}」`, detail: '达标就拿到积分，真棒', icon: '📚', at: r.t,
+    });
+  }
+  const quizPerfect = await q(
+    `SELECT type, MIN(created_at) AS t FROM quiz_attempt
+      WHERE user_id = ? AND total > 0 AND correct = total GROUP BY type`,
+    [userId]
+  );
+  for (const r of quizPerfect) {
+    const nm = (TYPES[r.type] && TYPES[r.type].name) || r.type;
+    await addMilestone(pool, {
+      familyId, userId, kind: 'perfect', refKey: r.type,
+      title: `「${nm}」第一次满分！`, detail: '全部答对，太厉害了', icon: '💯', at: r.t,
+    });
+  }
+  const lv = await q(
+    "SELECT MIN(created_at) AS t FROM pet_action_log WHERE user_id = ? AND action = 'levelup'",
+    [userId]
+  );
+  if (lv.length && lv[0].t) {
+    await addMilestone(pool, {
+      familyId, userId, kind: 'level', refKey: 'first',
+      title: '第一次升级！', detail: '宠物长大了一级', icon: '⬆️', at: lv[0].t,
+    });
+  }
+  const suits = await q(
+    `SELECT e.item_id, t.name, MIN(e.equipped_at) AS t
+       FROM pet_equipment e JOIN user_pet p ON p.id = e.user_pet_id
+       JOIN item_template t ON t.id = e.item_id
+      WHERE p.user_id = ? GROUP BY e.item_id, t.name`,
+    [userId]
+  );
+  for (const r of suits) {
+    await addMilestone(pool, {
+      familyId, userId, kind: 'suit', refKey: 'item:' + r.item_id,
+      title: `第一次穿上「${r.name}」`, detail: '新衣服真好看', icon: '👕', at: r.t,
+    });
+  }
+  const badge = await q(
+    'SELECT MIN(earned_at) AS t FROM user_badge WHERE user_id = ? AND earned_at IS NOT NULL', [userId]
+  );
+  if (badge.length && badge[0].t) {
+    await addMilestone(pool, {
+      familyId, userId, kind: 'badge', refKey: 'first',
+      title: '获得第一枚徽章', detail: '成长路上的第一份荣誉', icon: '🏅', at: badge[0].t,
+    });
+  }
+}
+
+// 家长表扬卡：图标候选（前端用同一份）
+const PRAISE_ICONS = ['🌟', '👏', '💪', '❤️', '🎉', '🏆'];
+const PRAISE_PRESETS = ['你真棒！', '今天很自觉，继续保持～', '看到你的进步啦，加油！', '辛苦了，抱抱你～'];
+
+module.exports = {
+  SCENES, sceneOf, STICKERS, FLIP_TABLE, FLIP_CHEST_DAYS, FLIP_CHEST_POINTS, nextChestIn,
+  pickFlipReward, pickEvent, EVENTS, WISH_REWARD, WISH_CATS, ensurePetWish, fulfillWishIfMatch,
+  addMilestone, ensureDerivedMilestones, PRAISE_ICONS, PRAISE_PRESETS, beijingDay, TYPES,
+};
