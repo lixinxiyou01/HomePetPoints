@@ -239,8 +239,30 @@ async function ensureDerivedMilestones(userId, familyId) {
 const PRAISE_ICONS = ['🌟', '👏', '💪', '❤️', '🎉', '🏆'];
 const PRAISE_PRESETS = ['你真棒！', '今天很自觉，继续保持～', '看到你的进步啦，加油！', '辛苦了，抱抱你～'];
 
+// ---------------- 每日登录盲盒 ----------------
+// 随机给一个商城道具。权重 ∝ 1 / 价格^1.5：越贵越难得，最低 1 保证每个上架道具都有机会。
+function boxWeight(price) {
+  const p = Math.max(1, Number(price) || 1);
+  return Math.max(1, Math.round(100 / Math.pow(p, 1.5)));
+}
+// rng 可注入（测试用确定性随机）；商品为空返回 null
+function pickBoxReward(items, rng) {
+  const list = (items || []).filter((i) => i && Number(i.price) > 0);
+  if (!list.length) return null;
+  const rand = typeof rng === 'function' ? rng : Math.random;
+  const weighted = list.map((item) => ({ item, weight: boxWeight(item.price) }));
+  const total = weighted.reduce((s, r) => s + r.weight, 0);
+  let roll = rand() * total;
+  for (const r of weighted) {
+    if (roll < r.weight) return r.item;
+    roll -= r.weight;
+  }
+  return weighted[weighted.length - 1].item;
+}
+
 module.exports = {
   SCENES, sceneOf, STICKERS, FLIP_TABLE, FLIP_CHEST_DAYS, FLIP_CHEST_POINTS, nextChestIn,
   pickFlipReward, pickEvent, EVENTS, WISH_REWARD, WISH_CATS, ensurePetWish, fulfillWishIfMatch,
   addMilestone, ensureDerivedMilestones, PRAISE_ICONS, PRAISE_PRESETS, beijingDay, TYPES,
+  boxWeight, pickBoxReward,
 };

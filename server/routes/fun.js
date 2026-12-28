@@ -377,4 +377,72 @@ router.post('/praise/:id/ack', authenticate, requireChild, asyncHandler(async (r
   return ok(res, { acked: r.affectedRows > 0 });
 }));
 
+// ---------------- 每日登录盲盒 ----------------
+// 每个孩子每天第一次进入系统可以拆一次；随机获得一个商城上架道具（越贵几率越低）
+function boxRewardOf(row) {
+  if (!row) return null;
+  return {
+    itemId: row.item_id, code: row.item_code, name: row.item_name,
+    category: row.item_category, price: Number(row.item_price) || 0,
+    rarity: row.item_rarity || 'common', avatarKey: row.avatar_key || '',
+  };
+}
+
+async function boxState(uid, day) {
+  const [rows] = await pool.execute('SELECT * FROM daily_box WHERE user_id = ? AND biz_date = ?', [uid, day]);
+  const [cnt] = await pool.execute('SELECT COUNT(*) AS c FROM daily_box WHERE user_id = ?', [uid]);
+  return {
+    opened: rows.length > 0,
+    reward: boxRewardOf(rows[0]),
+    totalDays: Number(cnt[0].c) || 0,
+  };
+}
+
+router.get('/box', authenticate, requireChild, asyncHandler(async (req, res) => {
+  return ok(res, await boxState(req.user.userId, today()));
+}));
+
+router.post('/box/open', authenticate, requireChild, asyncHandler(async (req, res) => {
+  const uid = req.user.userId;
+  const famId = req.user.familyId;
+  const day = today();
+  const r = await withTransaction(async (conn) => {
+    // 锁用户行：同一孩子并发双击只会有一次真正拆开
+    await conn.execute('SELECT id FROM user WHERE id = ? FOR UPDATE', [uid]);
+    const [rows] = await conn.execute('SELECT * FROM daily_box WHERE user_id = ? AND biz_date = ?', [uid, day]);
+    if (rows.length) return { row: rows[0], duplicated: true };
+    const items = await shop.catalog(conn, famId, { onlyEnabled: true });
+    const it = fun.pickBoxReward(items);
+    if (!it) return { none: true };
+    try {
+      await conn.execute(
+        `INSERT INTO daily_box (family_id, user_id, biz_date, item_id, item_code, item_name, item_category, item_price, item_rarity, avatar_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [famId, uid, day, it.id, it.code || '', it.name, it.category || '', Number(it.price) || 0,
+          it.rarity || 'common', it.avatar_key || '']
+      );
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') {
+        const [r2] = await conn.execute('SELECT * FROM daily_box WHERE user_id = ? AND biz_date = ?', [uid, day]);
+        return { row: r2[0], duplicated: true };
+      }
+      throw e;
+    }
+    // 发放到背包（与商城购买同一张 inventory 表，堆叠 +1）
+    await conn.execute(
+      'INSERT INTO inventory (user_id, item_id, qty) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE qty = qty + 1',
+      [uid, it.id]
+    );
+    await fun.addMilestone(conn, {
+      familyId: famId, userId: uid, kind: 'box', refKey: 'first',
+      title: '第一次拆开每日盲盒', detail: `拆到了「${it.name}」`, icon: '🎁',
+    });
+    const [r3] = await conn.execute('SELECT * FROM daily_box WHERE user_id = ? AND biz_date = ?', [uid, day]);
+    return { row: r3[0], duplicated: false };
+  });
+  if (r.none) return fail(res, Err.BAD, '商城里暂时没有可以发放的道具');
+  const state = await boxState(uid, day);
+  return ok(res, state, r.duplicated ? '今天的盲盒已经拆过啦' : `拆到啦：「${r.row.item_name}」`);
+}));
+
 module.exports = router;

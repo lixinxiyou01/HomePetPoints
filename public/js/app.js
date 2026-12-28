@@ -2263,6 +2263,7 @@
     else if (hash.startsWith('#/c/mine')) childMine(screen);
     else childPet(screen);
     maybeQuizNudge();   // 每次打开应用检查一次今日任务，没做完就弹提醒
+    maybeDailyBox();    // 每天第一次进入系统弹一次每日登录盲盒
     setTimeout(checkPraise, 1400);   // 有家长表扬卡时放烟花 + 展示（不抢答题提醒）
   }
 
@@ -4613,6 +4614,139 @@
     };
     ov.querySelector('.prz-ok').onclick = close;
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  }
+
+  // ---------------- 每日登录盲盒 ----------------
+  // 每个孩子每天第一次进入系统弹一次：点一下盲盒，播开启动画，随机获得一个商城道具（越贵越难得）
+  let dailyBoxFor = null;        // 本次打开已检查过的孩子 id（切路由不重复弹）
+  function maybeDailyBox() {
+    if (!store.token || !store.user || store.user.role !== 'child') return;
+    const uid = store.user.id;
+    if (dailyBoxFor === uid) return;
+    dailyBoxFor = uid;
+    let tries = 0;
+    const attempt = async () => {
+      tries++;
+      // 有别的全屏弹层/弹窗开着就先等等，别叠在一起抢焦点
+      if (document.querySelector('.box-ov, .ach-overlay, .lvup-ov, .evo-overlay')) return;
+      if (document.querySelector('#modal:not(.hidden), .qn-overlay, .prz-ov')) {
+        if (tries < 12) setTimeout(attempt, 1500);
+        return;
+      }
+      let st;
+      try { st = await api('/fun/box'); } catch (e) { return; }
+      if (!st || st.opened) return;
+      if (document.querySelector('.box-ov, .ach-overlay, .lvup-ov, .evo-overlay')) return;
+      showDailyBox(st);
+    };
+    setTimeout(attempt, 380);
+  }
+
+  function showDailyBox(st) {
+    const dayNo = Number((st && st.totalDays) || 0) + 1;
+    const ov = document.createElement('div');
+    ov.className = 'box-ov';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', '每日登录盲盒');
+    ov.innerHTML = `
+      <div class="box-card">
+        <div class="box-rays" aria-hidden="true"></div>
+        <div class="box-kicker">每日登录盲盒</div>
+        <div class="box-title" id="box_title">今天的惊喜到啦</div>
+        <div class="box-sub" id="box_sub">累计第 ${dayNo} 天 · 点一下盲盒，看看今天会得到什么</div>
+        <div class="box-stage">
+          <button type="button" class="box-gift" id="box_gift" aria-label="打开每日盲盒">
+            <span class="box-glow" aria-hidden="true"></span>
+            <span class="box-lid"><span class="box-bow">🎀</span></span>
+            <span class="box-body"><span class="box-ribbon"></span></span>
+            <span class="box-spark bs1" aria-hidden="true">✦</span>
+            <span class="box-spark bs2" aria-hidden="true">✦</span>
+            <span class="box-spark bs3" aria-hidden="true">★</span>
+          </button>
+        </div>
+        <div class="box-result" id="box_result" hidden></div>
+        <button type="button" class="btn btn-primary box-ok" id="box_ok" hidden>收下啦！</button>
+        <button type="button" class="box-close" id="box_close" aria-label="稍后再拆">✕</button>
+      </div>`;
+    document.body.appendChild(ov);
+    SFX.play('prompt');
+    const gift = ov.querySelector('#box_gift');
+    const resEl = ov.querySelector('#box_result');
+    const okBtn = ov.querySelector('#box_ok');
+    const titleEl = ov.querySelector('#box_title');
+    const subEl = ov.querySelector('#box_sub');
+    let opened = false;
+    let busy = false;
+    const close = () => {
+      if (ov.classList.contains('out')) return;
+      ov.classList.add('out');
+      SFX.play('select');
+      setTimeout(() => {
+        if (ov.parentNode) ov.parentNode.removeChild(ov);
+        // 拆到道具后背包变了，宠物页上的「我的背包」刷一下
+        if (opened && currentHash().startsWith('#/c/pet')) {
+          const scr = document.getElementById('screen');
+          if (scr) childPet(scr);
+        }
+      }, 240);
+    };
+    const reveal = (d) => {
+      opened = true;
+      busy = false;
+      const r = (d && d.reward) || {};
+      const rar = ITEM_RARITY[r.rarity] || ITEM_RARITY.common;
+      ov.classList.add('opened');
+      titleEl.textContent = '恭喜！拆到啦';
+      subEl.textContent = `第 ${Number(d && d.totalDays) || dayNo} 天拆盲盒`;
+      resEl.hidden = false;
+      resEl.innerHTML = `
+        <div class="box-win-ic">${itemIcon({ avatar_key: r.avatarKey, category: r.category, name: r.name }, 'box-item-img')}</div>
+        <div class="box-win-name">${esc(r.name || '神秘道具')}</div>
+        <div class="box-win-tags">
+          <span class="tag ${rar.cls}">${rar.text}</span>
+          <span class="tag">价值 ${Number(r.price) || 0} 分</span>
+        </div>
+        <div class="box-win-tip">已经放进你的背包啦，明天记得再来拆～</div>`;
+      okBtn.hidden = false;
+      okBtn.classList.add('pop');
+      spawnBoxConfetti(ov);
+      SFX.play('achieve');
+    };
+    gift.onclick = async () => {
+      if (opened || busy) return;
+      busy = true;
+      gift.classList.add('opening');
+      SFX.play('tap');
+      const t0 = Date.now();
+      let d;
+      try {
+        d = await api('/fun/box/open', 'POST');
+      } catch (e) {
+        busy = false;
+        gift.classList.remove('opening');
+        toast(e.message || '盲盒打开失败，再试一次吧');
+        return;
+      }
+      // 先把摇一摇、掀盖、迸出星星的动画播完，再展示结果
+      const wait = Math.max(0, 820 - (Date.now() - t0));
+      setTimeout(() => reveal(d), wait);
+    };
+    okBtn.onclick = close;
+    ov.querySelector('#box_close').onclick = close;
+  }
+
+  function spawnBoxConfetti(ov) {
+    const COLORS = ['#ffd166', '#ff8fab', '#8ecae6', '#b5e48c', '#c8b6ff', '#ffb066'];
+    for (let i = 0; i < 16; i++) {
+      const f = document.createElement('span');
+      f.className = 'box-fw';
+      f.style.left = (8 + Math.random() * 84).toFixed(1) + '%';
+      f.style.top = (24 + Math.random() * 46).toFixed(1) + '%';
+      f.style.animationDelay = (Math.random() * 0.5).toFixed(2) + 's';
+      f.style.setProperty('--c', COLORS[i % COLORS.length]);
+      ov.appendChild(f);
+    }
   }
 
   // ---------------- 孩子：我的 ----------------
