@@ -3499,10 +3499,10 @@
           <button type="button" class="scene-color${suited ? ' disabled' : ''}" id="btn_color" title="配色"><span>🎨</span>${suited ? '套装中禁用' : esc(petColorOf(pet.color_key).name)}</button>
         </div>
           <div class="pet-stage" id="pet-stage" data-species="${species}" data-stage="${stage}">
-            <div class="pet-bubble" id="pet_say" role="status" aria-live="polite"></div>
             <div class="pet-canvas">${petFigure(species, stage, pet.equipment, pet.color_key)}</div>
             <div class="fx-layer" id="fx-layer"></div>
           </div>
+          <div class="pet-bubble" id="pet_say" role="status" aria-live="polite"></div>
           ${pets.length > 1 ? `<button type="button" class="scene-switch" id="btn_switch_pet"><span>🔄</span>切换宠物<b class="ss-n">${pets.length}</b></button>` : ''}
           <div class="scene-acts${petActive ? '' : ' scene-acts-rest'}">
             ${petActive ? `

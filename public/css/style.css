@@ -2313,18 +2313,19 @@ input:focus, select:focus, textarea:focus {
 /* 宠物说话气泡 + 点击小动作 */
 .scene-tools { flex-wrap: wrap; row-gap: 6px; }
 .pet-canvas { cursor: pointer; }
+/* 气泡放宠物场景左下角（贴近操作按钮上方），避免挡住宠物脸 */
 .pet-bubble {
-  position: absolute; left: 50%; top: 30px; z-index: 6; max-width: 168px; padding: 6px 11px;
+  position: absolute; left: 12px; bottom: 76px; z-index: 6; max-width: min(184px, 46%); padding: 6px 10px;
   border-radius: 16px; background: #fff; color: #4b5563; font-size: 12px; font-weight: 800; line-height: 1.45;
   text-align: center; border: 2px solid #fff; box-shadow: 0 8px 18px rgba(90,110,160,.22);
-  opacity: 0; pointer-events: none; transform: translate(-50%, 6px) scale(.92); transform-origin: 50% 100%;
+  opacity: 0; pointer-events: none; transform: translateY(6px) scale(.92); transform-origin: 0% 100%;
   transition: opacity .22s ease, transform .26s cubic-bezier(.34, 1.56, .64, 1);
 }
-.pet-bubble.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.pet-bubble.on { opacity: 1; transform: translateY(0) scale(1); }
 .pet-bubble::after {
-  content: ''; position: absolute; left: 50%; bottom: -7px; width: 11px; height: 11px;
-  background: #fff; border-right: 2px solid #fff; border-bottom: 2px solid #fff;
-  transform: translateX(-50%) rotate(45deg); border-radius: 0 0 3px 0;
+  content: ''; position: absolute; right: -8px; top: 50%; width: 11px; height: 11px;
+  background: #fff; border: none; border-radius: 0 2px 0 0;
+  transform: translateY(-50%) rotate(45deg);
 }
 .pet-bubble.ev { background: linear-gradient(135deg,#fff8e6,#ffeef6); color: #8a4b00; box-shadow: 0 10px 22px rgba(255,170,80,.32); }
 .pet-bubble.ev::after { background: #fff3e0; }
