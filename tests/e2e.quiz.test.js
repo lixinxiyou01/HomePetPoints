@@ -431,7 +431,15 @@ function solve(p) {
     check('没有输入框', !doc.getElementById('qz_in'));
     if (wOpts.length === 4) {
       wOpts[0].click();
-      await sleep(1500);          // 答对要走完 1.1s 的答对动画才会自动跳题
+      // 答对：走完 1.1s 答对动画后，英语题还会把正确答案复读一遍再自动跳题（约 1~4s）；
+      // 答错：直接弹「记住了」弹窗。等到出现其中一种为止
+      await sleep(1500);
+      for (let i = 0; i < 20; i++) {
+        const cnt = (doc.querySelector('.qz-count') || {}).textContent;
+        const mm = doc.getElementById('modal');
+        if (cnt === '2/10' || (mm && !mm.classList.contains('hidden'))) break;
+        await sleep(200);
+      }
       // 答错会弹「记住了」，关掉再手动过题；答对则动画自动过题
       const wrongModal = doc.getElementById('modal');
       if (wrongModal && !wrongModal.classList.contains('hidden')) {

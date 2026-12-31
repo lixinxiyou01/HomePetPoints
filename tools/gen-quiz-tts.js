@@ -1,6 +1,7 @@
-/* 枚举四类题型所有可能出现的朗读文本，输出 _stagegen/quiz-tts.json 给合成脚本用
+/* 枚举题型所有可能出现的朗读文本，输出 _stagegen/quiz-tts.json 给合成脚本用
  * 运行：NODE_PATH=<ws>/node_modules node tools/gen-quiz-tts.js
- * 题目语音只读题干（不读答案），空缺统一读「什么」。
+ * 题目语音读题干（空缺统一读「什么」）；古诗 / 成语 / 英语还要把「正确答案」也生成一份，
+ * 供答对后复读一遍（见 routes/quiz.js /check 的 answerAudio）。
  */
 const fs = require('fs');
 const path = require('path');
@@ -37,6 +38,8 @@ const splitClauses = (para) => String(para || '')
   const [idioms] = await pool.execute("SELECT title, prompt, `explain` FROM quiz_bank WHERE type = 'idiom' AND enabled = 1");
   idioms.forEach((r) => {
     push('idiom', r.prompt, 'zh');
+    // 答对后复读：释义题答案是成语名，填字题还原成完整成语后也读这个
+    push('idiom', r.title, 'zh');
     const mean = idiomMeaning(r.explain, r.title);
     if (mean) push('idiom', mean, 'zh');
   });
@@ -57,6 +60,8 @@ const splitClauses = (para) => String(para || '')
     const paras = String(r.content || '').split('\n').map((s) => s.trim()).filter(Boolean);
     const all = [];
     paras.forEach((p) => splitClauses(p).forEach((c) => all.push(c)));
+    // 答对后复读：每个分句都可能成为正确答案（与 poemQuestion 的候选范围一致）
+    all.forEach((c) => push('poem', c, 'zh'));
     const freq = new Map();
     all.forEach((c) => freq.set(normKey(c), (freq.get(normKey(c)) || 0) + 1));
     paras.forEach((p) => {

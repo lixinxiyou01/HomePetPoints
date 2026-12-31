@@ -37,4 +37,14 @@ function audioOf(prompt, lang) {
   return fileSet().has(name) ? name : null;
 }
 
-module.exports = { DIR, fileNameOf, speechText, audioOf, resetCache: () => { cache = null; } };
+// 返回音频信息：{ file, ms }；文件按 16kbps 单声道压缩，时长 ≈ 字节数 / 2 毫秒。
+// 前端用它决定「答对后读完正确答案再进下一题」的等待时间；文件不存在返回 null。
+function audioInfo(text, lang) {
+  const name = audioOf(text, lang);
+  if (!name) return null;
+  let size = 0;
+  try { size = fs.statSync(path.join(DIR, name)).size; } catch (e) { size = 0; }
+  return { file: name, ms: size ? Math.max(600, Math.round(size / 2)) : 0 };
+}
+
+module.exports = { DIR, fileNameOf, speechText, audioOf, audioInfo, resetCache: () => { cache = null; } };

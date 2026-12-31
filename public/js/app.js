@@ -2471,6 +2471,7 @@
   }
 
   async function childQuiz(box) {
+    stopQuizAudio();
     box.innerHTML = '<div class="center-loading">加载中…</div>';
     let st;
     try { st = await api('/quiz/status'); }
@@ -2863,7 +2864,20 @@
       if (res.ok) {
         SFX.play('correct');
         r.fx = true;
-        playCorrectFx(box, () => { r.fx = false; advance(); });
+        const finish = () => { r.fx = false; advance(); };
+        // 古诗 / 成语 / 英语：答对后把正确答案再读一遍，读完（或静音时）再进下一题
+        if (res.answerAudio && !voiceMuted() && ['poem', 'idiom', 'word'].includes(r.type)) {
+          const ms = Math.max(700, Math.min(8000, Number(res.answerAudioMs) || 1800));
+          const total = Math.max(1080, 420 + ms + 240);
+          playCorrectFx(box, null);
+          const at = idx;
+          setTimeout(() => {
+            if (qzRun === r && r.cur === at && r.checked[idx]) playQuizAudio(res.answerAudio);
+          }, 420);
+          setTimeout(() => { if (qzRun === r && r.cur === idx) finish(); }, total);
+        } else {
+          playCorrectFx(box, finish);
+        }
       } else {
         SFX.play('wrong');
         showWrongModal(res, () => advance());
@@ -2887,7 +2901,7 @@
     const host = box.querySelector('.qz-play') || box;
     host.appendChild(fx);
     setTimeout(() => fx.classList.add('out'), 820);
-    setTimeout(() => { if (fx.parentNode) fx.parentNode.removeChild(fx); done(); }, 1080);
+    setTimeout(() => { if (fx.parentNode) fx.parentNode.removeChild(fx); if (done) done(); }, 1080);
   }
 
   // 答错了：弹窗给正确答案，读够 10s 才能点「记住了」进下一题

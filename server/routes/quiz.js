@@ -11,7 +11,7 @@ const { withTransaction, postTransaction } = require('../services/account');
 const { evaluateBadges } = require('../services/badge');
 const asyncHandler = require('../utils/handler');
 const quiz = require('../services/quiz');
-const { audioOf } = require('../services/quizAudio');
+const { audioOf, audioInfo } = require('../services/quizAudio');
 const fun = require('../services/fun');
 
 const T = quiz.TYPES;
@@ -594,10 +594,27 @@ router.post('/check', authenticate, asyncHandler(async (req, res) => {
   const qi = qs[idx] || {};
   const got = body.answer == null ? '' : String(body.answer);
   const okFlag = quiz.isCorrect(type, answers[idx], got);
+  // 古诗 / 成语 / 英语：答对后把正确答案复读一遍再进下一题（其它题型不复读）
+  let answerAudio = null;
+  let answerAudioMs = 0;
+  if (okFlag && ['poem', 'idiom', 'word'].includes(type)) {
+    let speakText = String(answers[idx] || '').trim();
+    // 成语填字题答案是单个字：还原成完整成语再读（如 七 + ____上八下 → 七上八下）
+    if (type === 'idiom' && /_{2,}/.test(String(qi.prompt || ''))) {
+      speakText = String(qi.prompt).replace(/_{2,}/g, speakText);
+    }
+    if (speakText) {
+      const lang = /[\u4e00-\u9fa5]/.test(speakText) ? 'zh' : 'en';
+      const info = audioInfo(speakText, lang);
+      if (info) { answerAudio = info.file; answerAudioMs = info.ms; }
+    }
+  }
   return ok(res, {
     idx,
     ok: okFlag,
     answer: answers[idx],
+    answerAudio,
+    answerAudioMs,
     hint: qi.hint || '',
     // 阅读理解的依据在 ex 里（答题时不给，答错后才连同正确答案一起说明）
     note: qi.note || qi.ex || '',
