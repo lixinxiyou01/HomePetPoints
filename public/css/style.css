@@ -2357,15 +2357,16 @@ input:focus, select:focus, textarea:focus {
 /* 每日翻牌详情 */
 .flip-m { display: flex; flex-direction: column; gap: 10px; }
 .flip-res { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, #fff8e6, #fff0f5); }
-.flip-res-ic { font-size: 34px; line-height: 1; }
+.flip-res-ic { font-size: 34px; line-height: 1; width: 46px; height: 46px; flex: none; display: flex; align-items: center; justify-content: center; }
+.flip-res-ic img { width: 46px; height: 46px; object-fit: contain; display: block; }
 .flip-res b { font-size: 16px; font-weight: 800; color: #8a4b00; }
 .flip-st-h { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: #4b5563; }
 .flip-st-h span { color: #98a1b3; font-weight: 700; }
-.flip-st-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.flip-st { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; background: #f4f6fb; color: #a4adbd; font-size: 11px; font-weight: 800; }
-.flip-st i { font-style: normal; font-size: 20px; filter: grayscale(1); opacity: .45; }
+.flip-st-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 46vh; overflow-y: auto; align-content: start; padding-right: 2px; }
+.flip-st { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 12px; background: #f4f6fb; color: #a4adbd; font-size: 11px; font-weight: 800; }
+.flip-st img { width: 36px; height: 36px; object-fit: contain; filter: grayscale(1); opacity: .45; display: block; }
 .flip-st.on { background: #fff7e3; color: #b45309; box-shadow: inset 0 0 0 1.5px rgba(244, 168, 50, .45); }
-.flip-st.on i { filter: none; opacity: 1; }
+.flip-st.on img { filter: none; opacity: 1; }
 
 /* 答题页：今日 6 格打卡盘 + 撒花 */
 .qz-board { position: relative; overflow: hidden; background: var(--card); border-radius: 18px; padding: 12px; box-shadow: var(--shadow-sm); margin-bottom: 12px; }

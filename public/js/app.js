@@ -3433,16 +3433,18 @@
   function openFlipInfo(data) {
     const r = (data && data.reward) || {};
     const st = (data && data.stickers) || { all: [], owned: [] };
+    const stIcon = (key) => `<img src="/assets/stickers/${key}@128.png" alt="" loading="lazy">`;
+    const rSt = r.kind === 'sticker' ? (st.all || []).find(s => s.idx === Number(r.value)) : null;
     modal({
       title: '🎴 每日翻牌小惊喜',
       body: `<div class="flip-m">
         <div class="flip-res">
-          <span class="flip-res-ic">${r.icon || '🎴'}</span>
+          <span class="flip-res-ic">${rSt ? stIcon(rSt.key) : (r.icon || '🎴')}</span>
           <div><b>${esc(r.text || '今天已经翻过啦')}</b>
           <div class="hint">累计翻牌 ${Number(data.totalDays) || 0} 天 · 再翻 ${Number(data.nextChestIn) || 7} 天开宝箱（+5 分）</div></div>
         </div>
         <div class="flip-st-h">我的贴纸 <span>${(st.owned || []).length}/${(st.all || []).length}</span></div>
-        <div class="flip-st-grid">${(st.all || []).map(s => `<span class="flip-st ${s.owned ? 'on' : ''}"><i>${s.icon}</i>${esc(s.name)}</span>`).join('')}</div>
+        <div class="flip-st-grid">${(st.all || []).map(s => `<span class="flip-st ${s.owned ? 'on' : ''}">${stIcon(s.key)}${esc(s.name)}</span>`).join('')}</div>
         <div class="hint" style="text-align:center;margin-top:8px">每天都能翻一张，翻到贴纸会收进收集册里～</div>
       </div>`,
       actions: [{ label: '知道啦', cls: 'btn-primary' }],

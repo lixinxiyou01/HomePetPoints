@@ -97,7 +97,7 @@ async function renderPage(session, hash, waitMs) {
   console.log('\n[2] 每日翻牌小惊喜');
   let fl = (await api('GET', '/fun/flip', null, ct)).data;
   check('初始未翻牌，累计 0 天，再翻 7 天开宝箱', fl.flipped === false && fl.totalDays === 0 && fl.nextChestIn === 7, JSON.stringify({ f: fl.flipped, t: fl.totalDays, n: fl.nextChestIn }));
-  check('贴纸册 8 张默认都没收集', fl.stickers.all.length === 8 && fl.stickers.owned.length === 0);
+  check('贴纸册 100 张默认都没收集', fl.stickers.all.length === 100 && fl.stickers.owned.length === 0);
   const balF0 = await balanceOf();
   const flip1 = await api('POST', '/fun/flip', null, ct);
   check('翻牌成功，拿到一个奖励', flip1.code === 0 && flip1.data.flipped === true && flip1.data.reward && flip1.data.reward.text, JSON.stringify(flip1.data && flip1.data.reward));
