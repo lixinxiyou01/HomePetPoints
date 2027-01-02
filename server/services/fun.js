@@ -119,44 +119,67 @@ const STICKERS = [
   { key: 'heart', name: '小爱心', icon: '💖' },
   { key: 'key', name: '小钥匙', icon: '🔑' },
 ];
-// 权重表：积分偏少（防通胀），贴纸最多（收集乐趣），心情其次
-const FLIP_TABLE = [
-  { kind: 'points', value: 1, weight: 20 },
-  { kind: 'points', value: 2, weight: 10 },
-  { kind: 'points', value: 3, weight: 4 },
-  { kind: 'mood', value: 15, weight: 24 },
-  { kind: 'sticker', value: 0, weight: 42 },
+// 贴纸套组：按贴纸类型分组，集齐一整套额外奖励 10~50 分（幂等键 stickerset:{uid}:{setKey}）
+// 注意：STICKERS 的下标是 daily_flip.reward_value 的存储值，STICKERS 顺序不能动
+const STICKER_SETS = [
+  { key: 'love', name: '小小心意', icon: '🎀', reward: 10, desc: '皇冠、气球、礼物、爱心和小钥匙',
+    stickers: ['crown', 'balloon', 'gift', 'heart', 'key'] },
+  { key: 'table', name: '田园餐桌', icon: '🥕', reward: 10, desc: '蔬菜和餐桌上的小美味',
+    stickers: ['carrot', 'corn', 'mushroom', 'cheese', 'milk', 'tea'] },
+  { key: 'plant', name: '花草树木', icon: '🌷', reward: 15, desc: '花花草草和小树苗',
+    stickers: ['flower', 'leaf', 'tree', 'cactus', 'clover', 'tulip', 'sunflower', 'rose'] },
+  { key: 'sky', name: '天空宇宙', icon: '🌙', reward: 20, desc: '太阳、月亮、星星和彩虹',
+    stickers: ['star', 'rainbow', 'cloud', 'sun', 'moon', 'snowflake', 'earth', 'comet', 'rocket'] },
+  { key: 'farm', name: '农场伙伴', icon: '🐄', reward: 20, desc: '农场里的小动物们',
+    stickers: ['pig', 'cow', 'sheep', 'horse', 'chick', 'duck', 'frog', 'snail', 'hedgehog', 'squirrel'] },
+  { key: 'sweets', name: '甜点零食', icon: '🧁', reward: 20, desc: '蛋糕、甜甜圈和糖果',
+    stickers: ['candy', 'cupcake', 'donut', 'cookie', 'lollipop', 'icecream', 'chocolate', 'popcorn', 'bread', 'honey'] },
+  { key: 'wild', name: '森林飞鸟', icon: '🦒', reward: 25, desc: '森林里的大朋友和天上的飞鸟',
+    stickers: ['deer', 'elephant', 'giraffe', 'zebra', 'owl', 'penguin', 'swan', 'parrot', 'peacock', 'flamingo'] },
+  { key: 'pets', name: '萌宠朋友', icon: '🐾', reward: 25, desc: '最可爱的小宠物们',
+    stickers: ['cat', 'dog', 'rabbit', 'bear', 'panda', 'fox', 'lion', 'tiger', 'monkey', 'koala'] },
+  { key: 'nature', name: '自然探索', icon: '🐢', reward: 30, desc: '水里游的、天上飞的，还有小恐龙',
+    stickers: ['turtle', 'fish', 'whale', 'dolphin', 'octopus', 'crab', 'bee', 'butterfly', 'ladybug', 'dino'] },
+  { key: 'magic', name: '魔法世界', icon: '🪄', reward: 35, desc: '独角兽、小龙和会魔法的小伙伴',
+    stickers: ['unicorn', 'dragon', 'ghost', 'robot', 'alien', 'snowman', 'angel', 'wizard', 'fairy', 'mermaid'] },
+  { key: 'fruit', name: '缤纷水果', icon: '🍎', reward: 50, desc: '一年四季的水果都在这',
+    stickers: ['apple', 'strawberry', 'cherry', 'grape', 'watermelon', 'orange', 'lemon', 'peach', 'pear', 'banana', 'pineapple', 'coconut'] },
 ];
+// 每张贴纸回填所属套组（set），并给每个套组算出贴纸下标列表（idx）
+const STICKER_SET_OF = {};
+STICKER_SETS.forEach((st) => {
+  st.idx = st.stickers.map((k) => STICKERS.findIndex((s) => s.key === k));
+  st.stickers.forEach((k) => { STICKER_SET_OF[k] = st.key; });
+});
+STICKERS.forEach((s) => { s.set = STICKER_SET_OF[s.key] || ''; });
+
 const FLIP_CHEST_DAYS = 7;
 const FLIP_CHEST_POINTS = 5;
 function nextChestIn(totalDays) {
   return FLIP_CHEST_DAYS - (Number(totalDays || 0) % FLIP_CHEST_DAYS);
 }
 
-function pickWeighted(list) {
-  const total = list.reduce((s, r) => s + r.weight, 0);
-  let roll = Math.random() * total;
-  for (const r of list) {
-    if (roll < r.weight) return r;
-    roll -= r.weight;
-  }
-  return list[list.length - 1];
+// 每日翻牌 100% 得贴纸：优先抽还没收集过的；100 张全齐后给重复贴纸并在文案里注明
+function pickFlipReward({ ownedStickerIdx }) {
+  const owned = ownedStickerIdx || [];
+  let idxs = STICKERS.map((_, i) => i).filter((i) => !owned.includes(i));
+  const duplicate = !idxs.length;
+  if (duplicate) idxs = STICKERS.map((_, i) => i);
+  const idx = idxs[Math.floor(Math.random() * idxs.length)];
+  const s = STICKERS[idx];
+  return { kind: 'sticker', value: idx, icon: s.icon, text: duplicate ? `贴纸「${s.name}」（重复）` : `贴纸「${s.name}」`, duplicate };
 }
 
-function pickFlipReward({ hasActivePet, ownedStickerIdx }) {
-  const list = FLIP_TABLE.filter((r) => r.kind !== 'mood' || hasActivePet);
-  const pick = pickWeighted(list);
-  if (pick.kind === 'sticker') {
-    let idxs = STICKERS.map((_, i) => i).filter((i) => !(ownedStickerIdx || []).includes(i));
-    if (!idxs.length) idxs = STICKERS.map((_, i) => i);
-    const idx = idxs[Math.floor(Math.random() * idxs.length)];
-    return { kind: 'sticker', value: idx, icon: STICKERS[idx].icon, text: `贴纸「${STICKERS[idx].name}」` };
-  }
-  if (pick.kind === 'mood') {
-    return { kind: 'mood', value: pick.value, icon: '💗', text: `心情 +${pick.value}` };
-  }
-  const icon = pick.value >= 3 ? '🎉' : pick.value === 2 ? '💰' : '🪙';
-  return { kind: 'points', value: pick.value, icon, text: `积分 +${pick.value}` };
+// 某个用户已收集的贴纸下标 → 各套组进度（done=集齐）
+function stickerSetsState(ownedIdx) {
+  const owned = ownedIdx || [];
+  return STICKER_SETS.map((st) => {
+    const own = st.idx.filter((i) => owned.includes(i)).length;
+    return {
+      key: st.key, name: st.name, icon: st.icon, desc: st.desc, reward: st.reward,
+      total: st.idx.length, owned: own, done: own === st.idx.length,
+    };
+  });
 }
 
 // ---------------- 宠物每日小事件 ----------------
@@ -353,8 +376,8 @@ function pickBoxReward(items, rng) {
 }
 
 module.exports = {
-  SCENES, sceneOf, STICKERS, FLIP_TABLE, FLIP_CHEST_DAYS, FLIP_CHEST_POINTS, nextChestIn,
-  pickFlipReward, pickEvent, EVENTS, WISH_REWARD, WISH_CATS, ensurePetWish, fulfillWishIfMatch,
+  SCENES, sceneOf, STICKERS, STICKER_SETS, FLIP_CHEST_DAYS, FLIP_CHEST_POINTS, nextChestIn,
+  pickFlipReward, stickerSetsState, pickEvent, EVENTS, WISH_REWARD, WISH_CATS, ensurePetWish, fulfillWishIfMatch,
   addMilestone, ensureDerivedMilestones, PRAISE_ICONS, PRAISE_PRESETS, beijingDay, TYPES,
   boxWeight, pickBoxReward,
 };

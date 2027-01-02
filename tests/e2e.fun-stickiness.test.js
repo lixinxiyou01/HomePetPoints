@@ -94,19 +94,27 @@ async function renderPage(session, hash, waitMs) {
   check('余额不足解锁场景被拒并提示还差多少分', poor.code !== 0 && /还差 20 分/.test(poor.msg || ''), JSON.stringify(poor.msg));
 
   // ---------- 每日翻牌 ----------
-  console.log('\n[2] 每日翻牌小惊喜');
+  console.log('\n[2] 每日翻牌小惊喜（100% 贴纸 + 套组）');
   let fl = (await api('GET', '/fun/flip', null, ct)).data;
   check('初始未翻牌，累计 0 天，再翻 7 天开宝箱', fl.flipped === false && fl.totalDays === 0 && fl.nextChestIn === 7, JSON.stringify({ f: fl.flipped, t: fl.totalDays, n: fl.nextChestIn }));
   check('贴纸册 100 张默认都没收集', fl.stickers.all.length === 100 && fl.stickers.owned.length === 0);
+  check('贴纸按套组分组：11 个套组覆盖 100 张且每张都有归属套组',
+    Array.isArray(fl.sets) && fl.sets.length === 11 && fl.sets.reduce((s, x) => s + x.total, 0) === 100 && fl.stickers.all.every(s => s.set),
+    JSON.stringify({ sets: (fl.sets || []).length, sum: (fl.sets || []).reduce((s, x) => s + x.total, 0) }));
+  check('每个套组集齐奖励在 10~50 分之间', (fl.sets || []).every(s => s.reward >= 10 && s.reward <= 50), JSON.stringify((fl.sets || []).map(s => s.reward)));
+  check('初始所有套组未集齐、未领奖', (fl.sets || []).every(s => s.done === false && s.claimed === false && s.owned === 0));
   const balF0 = await balanceOf();
   const flip1 = await api('POST', '/fun/flip', null, ct);
-  check('翻牌成功，拿到一个奖励', flip1.code === 0 && flip1.data.flipped === true && flip1.data.reward && flip1.data.reward.text, JSON.stringify(flip1.data && flip1.data.reward));
+  check('翻牌 100% 得贴纸', flip1.code === 0 && flip1.data.flipped === true && flip1.data.reward && flip1.data.reward.kind === 'sticker', JSON.stringify(flip1.data && flip1.data.reward));
+  check('翻到的贴纸已收进贴纸册（0→1）', flip1.data.stickers.owned.length === 1 && flip1.data.stickers.owned[0] === flip1.data.reward.value, JSON.stringify(flip1.data.stickers.owned));
   check('累计天数 1，下个宝箱还差 6 天', flip1.data.totalDays === 1 && flip1.data.nextChestIn === 6, `${flip1.data.totalDays}/${flip1.data.nextChestIn}`);
   const balF1 = await balanceOf();
-  const expectPts = flip1.data.reward.kind === 'points' ? flip1.data.reward.value : 0;
-  check('积分类奖励正确入账，非积分不动余额', balF1 === balF0 + expectPts, `${balF0}->${balF1} reward=${JSON.stringify(flip1.data.reward)}`);
+  const flipBonus1 = (flip1.data.setBonuses || []).reduce((s, b) => s + b.reward, 0);
+  check('单张翻牌不得积分（余额只可能加套组奖励）', balF1 === balF0 + flipBonus1, `${balF0}->${balF1} bonus=${flipBonus1}`);
+  check('翻牌响应没有保底字段了', flip1.data.pity === undefined);
   const flip2 = await api('POST', '/fun/flip', null, ct);
-  check('同一天重复翻牌幂等：不重复发奖、天数不变', flip2.data.reward.text === flip1.data.reward.text && flip2.data.totalDays === 1 && (await balanceOf()) === balF1);
+  check('同一天重复翻牌幂等：不重复发奖、天数不变、不重复领套组奖',
+    flip2.data.reward.text === flip1.data.reward.text && flip2.data.totalDays === 1 && (await balanceOf()) === balF1 && (flip2.data.setBonuses || []).length === 0);
   // 7 天宝箱：给第二个孩子灌 6 天历史翻牌记录，第 7 次应开宝箱 +5
   const dayStr = (offset) => {
     const d = new Date(Date.now() + 8 * 3600 * 1000 - offset * 86400000);
@@ -121,7 +129,8 @@ async function renderPage(session, hash, waitMs) {
   const flipChest = await api('POST', '/fun/flip', null, ct2);
   check('累计第 7 天开宝箱 +5 分', flipChest.code === 0 && flipChest.data.totalDays === 7 && flipChest.data.chest && flipChest.data.chest.value === 5,
     JSON.stringify({ t: flipChest.data && flipChest.data.totalDays, c: flipChest.data && flipChest.data.chest }));
-  check('宝箱 5 分已入账（叠加翻牌奖励）', (await balanceOf(ct2)) === 5 + (flipChest.data.reward.kind === 'points' ? flipChest.data.reward.value : 0), await balanceOf(ct2));
+  const chestBonus = (flipChest.data.setBonuses || []).reduce((s, b) => s + b.reward, 0);
+  check('宝箱 5 分已入账（叠加翻牌贴纸）', flipChest.data.reward.kind === 'sticker' && (await balanceOf(ct2)) === 5 + chestBonus, await balanceOf(ct2));
 
   // ---------- 宠物每日小事件 ----------
   console.log('\n[3] 宠物每日小事件');
@@ -247,6 +256,17 @@ async function renderPage(session, hash, waitMs) {
   check('宠物说话气泡存在且有台词', !!pd.getElementById('pet_say') && (pd.getElementById('pet_say').textContent || '').length > 2, pd.getElementById('pet_say') && pd.getElementById('pet_say').textContent);
   check('趣味条有翻牌/心愿/心愿单入口', !!pd.getElementById('btn_flip') && !!pd.getElementById('btn_wish'));
   check('翻牌按钮显示今日已翻', /今日翻牌/.test(pd.getElementById('btn_flip').textContent || ''));
+  // 点翻牌按钮 → 打开贴纸收集册（按套组分组）
+  pd.getElementById('btn_flip').click();
+  await sleep(250);
+  const setsBox = pd.querySelector('.flip-sets');
+  check('贴纸册按套组分组显示 11 个套组', pd.querySelectorAll('.flip-set').length === 11, pd.querySelectorAll('.flip-set').length);
+  check('套组显示名称、进度与集齐奖励', !!setsBox && /小小心意/.test(setsBox.textContent || '') && /\/\d+/.test((pd.querySelector('.flip-set-p') || {}).textContent || '') && /集齐得 \+\d+ 分/.test((pd.querySelector('.flip-set-rw') || {}).textContent || ''),
+    setsBox && setsBox.textContent.slice(0, 120));
+  check('贴纸册顶部显示收集总进度与套组数', /已集 \d+\/100 张/.test((pd.querySelector('.flip-st-h') || {}).textContent || '') && /11 个套组/.test((pd.querySelector('.flip-st-h') || {}).textContent || ''), (pd.querySelector('.flip-st-h') || {}).textContent);
+  const okModalBtn = pd.querySelector('#modal-actions .btn');
+  if (okModalBtn) okModalBtn.click();
+  await sleep(120);
   // 点击宠物 → 动作 class + 气泡换成随机台词
   const canvas = pd.querySelector('#pet-stage .pet-canvas');
   canvas.click();

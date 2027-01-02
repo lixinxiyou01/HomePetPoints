@@ -12,7 +12,16 @@ const shop = require('../services/shop');
 
 const today = () => fun.beijingDay();
 
-// 今天是否已翻牌 + 累计天数 + 贴纸收集情况（GET / POST 共用）
+// 该用户已领过奖励的贴纸套组（幂等键 stickerset:{uid}:{setKey} 存在即已领取）
+async function claimedSetKeys(exec, uid) {
+  const [rows] = await exec.execute(
+    'SELECT idempotency_key FROM point_transaction WHERE user_id = ? AND idempotency_key LIKE ?',
+    [uid, `stickerset:${uid}:%`]
+  );
+  return new Set(rows.map((r) => r.idempotency_key));
+}
+
+// 今天是否已翻牌 + 累计天数 + 贴纸收集/套组进度（GET / POST 共用）
 async function flipState(uid, day) {
   const [acc] = await pool.execute('SELECT balance FROM account WHERE user_id = ?', [uid]);
   const [rows] = await pool.execute('SELECT * FROM daily_flip WHERE user_id = ? AND biz_date = ?', [uid, day]);
@@ -22,12 +31,16 @@ async function flipState(uid, day) {
     "SELECT reward_value FROM daily_flip WHERE user_id = ? AND reward_kind = 'sticker'", [uid]
   );
   const owned = [...new Set(stRows.map((r) => Number(r.reward_value)))];
+  const claimed = await claimedSetKeys(pool, uid);
+  const sets = fun.stickerSetsState(owned).map((s) => (
+    Object.assign({}, s, { claimed: claimed.has(`stickerset:${uid}:${s.key}`) })
+  ));
   const row = rows[0] || null;
   const chest = (totalDays > 0 && totalDays % fun.FLIP_CHEST_DAYS === 0)
     ? { value: fun.FLIP_CHEST_POINTS } : null;
   const stickers = {
     owned,
-    all: fun.STICKERS.map((s, i) => ({ idx: i, key: s.key, name: s.name, icon: s.icon, owned: owned.includes(i) })),
+    all: fun.STICKERS.map((s, i) => ({ idx: i, key: s.key, name: s.name, icon: s.icon, set: s.set, owned: owned.includes(i) })),
   };
   return {
     flipped: !!row,
@@ -35,6 +48,7 @@ async function flipState(uid, day) {
     chest: row ? chest : null,
     totalDays,
     nextChestIn: fun.nextChestIn(totalDays),
+    sets,
     stickers,
     balance: acc.length ? acc[0].balance : 0,
   };
@@ -49,57 +63,70 @@ router.post('/flip', authenticate, requireChild, asyncHandler(async (req, res) =
   const uid = req.user.userId;
   const famId = req.user.familyId;
   const day = today();
-  await withTransaction(async (conn) => {
+  const setBonuses = await withTransaction(async (conn) => {
     // 锁用户行：并发双击只有一次能插进 daily_flip
     await conn.execute('SELECT id FROM user WHERE id = ? FOR UPDATE', [uid]);
     const [rows] = await conn.execute('SELECT * FROM daily_flip WHERE user_id = ? AND biz_date = ?', [uid, day]);
-    if (rows.length) return;
-    const [stRows] = await conn.execute(
+    if (!rows.length) {
+      const [stRows] = await conn.execute(
+        "SELECT reward_value FROM daily_flip WHERE user_id = ? AND reward_kind = 'sticker'", [uid]
+      );
+      const owned = [...new Set(stRows.map((r) => Number(r.reward_value)))];
+      // 每天翻牌 100% 得贴纸：没收集过的优先，100 张全齐后给重复贴纸
+      const reward = fun.pickFlipReward({ ownedStickerIdx: owned });
+      const rewardText = reward.text;
+      await conn.execute(
+        `INSERT INTO daily_flip (family_id, user_id, biz_date, reward_kind, reward_value, reward_text, icon)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [famId, uid, day, reward.kind, reward.value, rewardText, reward.icon]
+      );
+      const [cntRows] = await conn.execute('SELECT COUNT(*) AS c FROM daily_flip WHERE user_id = ?', [uid]);
+      const totalDays = Number(cntRows[0].c) || 0;
+      if (totalDays > 0 && totalDays % fun.FLIP_CHEST_DAYS === 0) {
+        await postTransaction(conn, {
+          familyId: famId, userId: uid, delta: fun.FLIP_CHEST_POINTS, type: 'bonus', ruleName: '翻牌宝箱',
+          bizType: 'flip_chest', remark: `累计翻牌 ${totalDays} 天宝箱 +${fun.FLIP_CHEST_POINTS}`,
+          operatorId: uid, idempotencyKey: `flipchest:${uid}:${day}`,
+        });
+        await fun.addMilestone(conn, {
+          familyId: famId, userId: uid, kind: 'chest', refKey: `chest:${totalDays}`,
+          title: `集满 ${totalDays} 天翻牌宝箱`, detail: '每天来翻一张，惊喜不断', icon: '🎁',
+        });
+      }
+      await fun.addMilestone(conn, {
+        familyId: famId, userId: uid, kind: 'flip', refKey: 'first',
+        title: '第一次翻牌小惊喜', detail: `翻到了${rewardText}`, icon: '🎴',
+      });
+    }
+    // 贴纸套组集齐奖励：把「已集齐但还没入账」的套组各发一次奖励（幂等键 stickerset:{uid}:{setKey}，
+    // 顺带能兜底历史数据 / 手工补发的贴纸）。同一天重复 POST 不会重复发。
+    const bonuses = [];
+    const [stAll] = await conn.execute(
       "SELECT reward_value FROM daily_flip WHERE user_id = ? AND reward_kind = 'sticker'", [uid]
     );
-    const owned = [...new Set(stRows.map((r) => Number(r.reward_value)))];
-    const [pets] = await conn.execute(
-      'SELECT id, pet_name FROM user_pet WHERE user_id = ? AND is_active = 1 LIMIT 1', [uid]
-    );
-    const activePet = pets[0] || null;
-    const reward = fun.pickFlipReward({ hasActivePet: !!activePet, ownedStickerIdx: owned });
-    let rewardText = reward.text;
-    if (reward.kind === 'points') {
-      await postTransaction(conn, {
-        familyId: famId, userId: uid, delta: reward.value, type: 'bonus', ruleName: '每日翻牌',
-        bizType: 'flip', remark: `每日翻牌 +${reward.value}`, operatorId: uid,
-        idempotencyKey: `flip:${uid}:${day}`,
+    const owned = [...new Set(stAll.map((r) => Number(r.reward_value)))];
+    const claimed = await claimedSetKeys(conn, uid);
+    for (const st of fun.STICKER_SETS) {
+      if (!st.idx.every((i) => owned.includes(i))) continue;
+      const idem = `stickerset:${uid}:${st.key}`;
+      if (claimed.has(idem)) continue;
+      const tx = await postTransaction(conn, {
+        familyId: famId, userId: uid, delta: st.reward, type: 'bonus', ruleName: `集齐${st.name}`,
+        bizType: 'sticker_set', remark: `集齐贴纸套组「${st.name}」+${st.reward}`,
+        operatorId: uid, idempotencyKey: idem,
       });
-    } else if (reward.kind === 'mood') {
-      await conn.execute('UPDATE user_pet SET mood = LEAST(100, mood + ?) WHERE id = ?', [reward.value, activePet.id]);
-      rewardText = `「${activePet.pet_name}」心情 +${reward.value}`;
-    } else if (reward.kind === 'sticker') {
-      rewardText = `贴纸「${fun.STICKERS[reward.value].name}」`;
-    }
-    await conn.execute(
-      `INSERT INTO daily_flip (family_id, user_id, biz_date, reward_kind, reward_value, reward_text, icon)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [famId, uid, day, reward.kind, reward.value, rewardText, reward.icon]
-    );
-    const [cntRows] = await conn.execute('SELECT COUNT(*) AS c FROM daily_flip WHERE user_id = ?', [uid]);
-    const totalDays = Number(cntRows[0].c) || 0;
-    if (totalDays > 0 && totalDays % fun.FLIP_CHEST_DAYS === 0) {
-      await postTransaction(conn, {
-        familyId: famId, userId: uid, delta: fun.FLIP_CHEST_POINTS, type: 'bonus', ruleName: '翻牌宝箱',
-        bizType: 'flip_chest', remark: `累计翻牌 ${totalDays} 天宝箱 +${fun.FLIP_CHEST_POINTS}`,
-        operatorId: uid, idempotencyKey: `flipchest:${uid}:${day}`,
-      });
+      if (tx.duplicated) continue;
+      bonuses.push({ key: st.key, name: st.name, icon: st.icon, reward: st.reward });
       await fun.addMilestone(conn, {
-        familyId: famId, userId: uid, kind: 'chest', refKey: `chest:${totalDays}`,
-        title: `集满 ${totalDays} 天翻牌宝箱`, detail: '每天来翻一张，惊喜不断', icon: '🎁',
+        familyId: famId, userId: uid, kind: 'stickerset', refKey: `set:${st.key}`,
+        title: `集齐「${st.name}」贴纸套组`, detail: `集齐 ${st.idx.length} 张贴纸，奖励 +${st.reward} 分`, icon: st.icon,
       });
     }
-    await fun.addMilestone(conn, {
-      familyId: famId, userId: uid, kind: 'flip', refKey: 'first',
-      title: '第一次翻牌小惊喜', detail: `翻到了${rewardText}`, icon: '🎴',
-    });
+    return bonuses;
   });
-  return ok(res, await flipState(uid, day));
+  const state = await flipState(uid, day);
+  state.setBonuses = setBonuses;
+  return ok(res, state);
 }));
 
 // ---------------- 宠物每日小事件 ----------------

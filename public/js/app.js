@@ -3430,40 +3430,138 @@
       };
     });
   }
-  function openFlipInfo(data) {
+  // 贴纸收集册：按套组分组展示（进度 / 集齐奖励 / 已领奖励）
+  function openFlipInfo(data, hlSet) {
     const r = (data && data.reward) || {};
     const st = (data && data.stickers) || { all: [], owned: [] };
+    const sets = (data && data.sets) || [];
     const stIcon = (key) => `<img src="/assets/stickers/${key}@128.png" alt="" loading="lazy">`;
     const rSt = r.kind === 'sticker' ? (st.all || []).find(s => s.idx === Number(r.value)) : null;
+    const ownedTotal = (st.owned || []).length;
+    const allTotal = (st.all || []).length;
+    const doneSets = sets.filter(s => s.done).length;
+    const claimedSets = sets.filter(s => s.claimed).length;
+    const setHtml = sets.map(s => {
+      const list = (st.all || []).filter(x => x.set === s.key);
+      const pct = s.total ? Math.round(s.owned / s.total * 100) : 0;
+      const cls = s.claimed ? 'claimed' : (s.done ? 'ready' : '');
+      const badge = s.claimed
+        ? `<span class="flip-set-rw done">已集齐 · 已领 +${s.reward} 分</span>`
+        : (s.done
+          ? `<span class="flip-set-rw done">已集齐 · +${s.reward} 分</span>`
+          : `<span class="flip-set-rw">集齐得 +${s.reward} 分</span>`);
+      return `<section class="flip-set ${cls}${hlSet === s.key ? ' hl' : ''}" data-set="${esc(s.key)}">
+        <div class="flip-set-h">
+          <span class="flip-set-n">${s.icon || '🏷️'} ${esc(s.name)}</span>
+          <span class="flip-set-p">${s.owned}/${s.total}</span>
+          ${badge}
+        </div>
+        <div class="flip-set-bar"><i style="width:${pct}%"></i></div>
+        <div class="flip-set-d">${esc(s.desc || '')}</div>
+        <div class="flip-set-g">${list.map(x => `<span class="flip-st ${x.owned ? 'on' : ''}" title="${esc(x.name)}">${stIcon(x.key)}${esc(x.name)}</span>`).join('')}</div>
+      </section>`;
+    }).join('');
     modal({
-      title: '🎴 每日翻牌小惊喜',
+      title: '🎴 我的贴纸收集册',
       body: `<div class="flip-m">
         <div class="flip-res">
           <span class="flip-res-ic">${rSt ? stIcon(rSt.key) : (r.icon || '🎴')}</span>
-          <div><b>${esc(r.text || '今天已经翻过啦')}</b>
+          <div><b>${esc(r.text || '今天还没翻牌')}</b>
           <div class="hint">累计翻牌 ${Number(data.totalDays) || 0} 天 · 再翻 ${Number(data.nextChestIn) || 7} 天开宝箱（+5 分）</div></div>
         </div>
-        <div class="flip-st-h">我的贴纸 <span>${(st.owned || []).length}/${(st.all || []).length}</span></div>
-        <div class="flip-st-grid">${(st.all || []).map(s => `<span class="flip-st ${s.owned ? 'on' : ''}">${stIcon(s.key)}${esc(s.name)}</span>`).join('')}</div>
-        <div class="hint" style="text-align:center;margin-top:8px">每天都能翻一张，翻到贴纸会收进收集册里～</div>
+        <div class="flip-st-h"><span>已集 ${ownedTotal}/${allTotal} 张</span><span>${sets.length} 个套组 · 已集齐 ${doneSets} 套${claimedSets ? ` · 已领奖 ${claimedSets} 套` : ''}</span></div>
+        <div class="flip-sets">${setHtml}</div>
+        <div class="hint" style="text-align:center;margin-top:4px">每天翻牌必得一张贴纸，集齐一整套还能领积分奖励～</div>
       </div>`,
       actions: [{ label: '知道啦', cls: 'btn-primary' }],
     });
   }
+  // 翻牌揭晓弹窗：牌背先晃两下，再 3D 翻面亮出贴纸；集齐套组时追加奖励提示
+  function openFlipReveal(getData) {
+    modal({
+      title: '🎴 每日翻牌小惊喜',
+      body: `<div class="flip-reveal">
+        <div class="flip-card-stage" id="flipStage">
+          <span class="flip-rays"></span>
+          <span class="flip-spark s1"></span><span class="flip-spark s2"></span><span class="flip-spark s3"></span>
+          <span class="flip-spark s4"></span><span class="flip-spark s5"></span><span class="flip-spark s6"></span>
+          <div class="flip-card" id="flipCard">
+            <div class="flip-face flip-back">
+              <span class="flip-back-ic">🎴</span>
+              <span class="flip-back-tx">翻 开 惊 喜</span>
+            </div>
+            <div class="flip-face flip-front">
+              <span class="flip-front-ic" id="flipFrontIc">🎁</span>
+              <span class="flip-front-name" id="flipFrontName"></span>
+            </div>
+          </div>
+        </div>
+        <div class="flip-reveal-res" id="flipRevealRes">
+          <b id="flipRewardText"></b>
+          <div class="hint" id="flipRewardHint"></div>
+          <div class="flip-set-bonus" id="flipSetBonus" hidden></div>
+        </div>
+      </div>`,
+      actions: [
+        { label: '我的贴纸册', cls: 'btn-light', close: false, onClick: () => { const d = getData(); if (d) { closeModal(); openFlipInfo(d); } } },
+        { label: '知道啦', cls: 'btn-primary' },
+      ],
+    });
+    return {
+      stage: document.getElementById('flipStage'),
+      card: document.getElementById('flipCard'),
+      ic: document.getElementById('flipFrontIc'),
+      name: document.getElementById('flipFrontName'),
+      res: document.getElementById('flipRevealRes'),
+      text: document.getElementById('flipRewardText'),
+      hint: document.getElementById('flipRewardHint'),
+      bonus: document.getElementById('flipSetBonus'),
+    };
+  }
   async function doFlip(box, btn) {
     if (!btn || btn.classList.contains('busy')) return;
     btn.classList.add('busy', 'flipping');
+    let got = null;
+    const rv = openFlipReveal(() => got);
     try {
       const d = await api('/fun/flip', 'POST');
+      got = d;
       btn.classList.remove('flipping', 'hot');
       btn.classList.add('done');
-      const text = (d.reward && d.reward.text) || '小惊喜';
+      const r = (d && d.reward) || {};
+      const text = r.text || '小惊喜';
       btn.innerHTML = `<span class="fc-ic">🎴</span>${esc('今日翻牌：' + text)}`;
-      SFX.play(d.chest ? 'achieve' : (d.reward && d.reward.kind === 'points' ? 'coin' : 'win'));
-      if (d.chest) toast(`🎁 累计翻牌 ${d.totalDays} 天宝箱：+${d.chest.value} 分！`);
+      const bonuses = (d && d.setBonuses) || [];
+      const bonusPts = bonuses.reduce((s, b) => s + (Number(b.reward) || 0), 0);
+      if (rv) {
+        const st = (d && d.stickers) || { all: [], owned: [] };
+        const rSt = r.kind === 'sticker' ? (st.all || []).find(s => s.idx === Number(r.value)) : null;
+        rv.ic.innerHTML = rSt ? `<img src="/assets/stickers/${rSt.key}@128.png" alt="">` : (r.icon || '🎁');
+        rv.name.textContent = rSt ? rSt.name : '';
+        rv.text.textContent = `贴纸「${rSt ? rSt.name : (r.text || '')}」` + (d.chest ? ` · 宝箱 +${d.chest.value} 分` : '');
+        rv.hint.textContent = `已集 ${(st.owned || []).length}/${(st.all || []).length} 张 · 累计翻牌 ${Number(d.totalDays) || 0} 天 · 再翻 ${Number(d.nextChestIn) || 7} 天开宝箱（+5 分）`;
+        if (rv.bonus) {
+          rv.bonus.hidden = !bonuses.length;
+          // 一次集齐很多套（补发历史）时压成一行，避免把弹窗撑得老高
+          rv.bonus.innerHTML = bonuses.length > 3
+            ? `<span>🎉 集齐 ${bonuses.length} 个贴纸套组 <b>+${bonusPts} 分</b></span>`
+            : bonuses.map(b => `<span>🎉 集齐「${esc(b.name)}」套组 <b>+${Number(b.reward) || 0} 分</b></span>`).join('');
+        }
+        const wait = (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0 : 520;
+        setTimeout(() => {
+          rv.card.classList.add('is-open');
+          rv.stage.classList.add('is-open');
+          rv.res.classList.add('on');
+          SFX.play((d.chest || bonuses.length) ? 'achieve' : 'win');
+        }, wait);
+      }
+      if (bonuses.length) toast(bonuses.length > 1
+        ? `🎉 集齐 ${bonuses.length} 个贴纸套组，奖励 +${bonusPts} 分！`
+        : `🎉 集齐「${bonuses[0].name}」套组，奖励 +${bonusPts} 分！`);
+      else if (d.chest) toast(`🎁 累计翻牌 ${d.totalDays} 天宝箱：+${d.chest.value} 分！`);
       else toast(`翻到啦：${text}`);
-      btn.onclick = () => openFlipInfo(d);
-    } catch (e) { showError(e.message); }
+      btn.onclick = () => openFlipInfo(d, bonuses.length ? bonuses[0].key : null);
+    } catch (e) { if (rv) closeModal(); showError(e.message); }
     finally { btn.classList.remove('busy'); }
   }
 

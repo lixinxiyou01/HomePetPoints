@@ -2486,6 +2486,8 @@ input:focus, select:focus, textarea:focus {
 .box-card { position: relative; z-index: 2; width: min(90vw, 342px); padding: 22px 20px 20px; border-radius: 28px; text-align: center; background: radial-gradient(circle at 50% -8%, #fffdf5, #ffffff 62%); box-shadow: 0 26px 70px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(255, 255, 255, .85); animation: boxPop .5s cubic-bezier(.2, 1.5, .4, 1) both; overflow: hidden; }
 .box-rays { position: absolute; left: 50%; top: 44%; width: 500px; height: 500px; margin: -250px 0 0 -250px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, rgba(255, 205, 90, .22) 0deg 7deg, transparent 7deg 26deg); animation: funSlowSpin 16s linear infinite; pointer-events: none; z-index: 0; }
 .box-card > * { position: relative; z-index: 1; }
+/* 光芒是纯装饰层：必须绝对定位垫底，否则会被上面的规则改回 relative 撑开卡片顶部 */
+.box-card > .box-rays { position: absolute; z-index: 0; }
 .box-kicker { display: inline-block; padding: 4px 13px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 3px; color: #fff; background: linear-gradient(135deg, #ffb066, #ff6f91); box-shadow: 0 5px 14px rgba(255, 130, 130, .32); }
 .box-title { margin-top: 8px; font-size: 21px; font-weight: 900; color: #2b2438; }
 .box-sub { margin-top: 4px; font-size: 12.5px; font-weight: 700; color: #8b92a3; }
@@ -2533,3 +2535,65 @@ input:focus, select:focus, textarea:focus {
   .box-gift, .box-spark, .box-glow, .box-rays, .box-fw { animation: none !important; }
   .box-fw { display: none; }
 }
+/* 每日翻牌 3D 揭晓动画（20270101b） */
+.flip-reveal { display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; overflow: hidden; margin: 0; padding: 6px 0 8px; width: 100%; }
+.flip-card-stage { position: relative; width: 156px; height: 196px; perspective: 900px; }
+.flip-rays { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px 0 0 -150px; border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.4); background: repeating-conic-gradient(from 0deg, rgba(255, 199, 92, .55) 0deg 9deg, rgba(255, 199, 92, 0) 9deg 27deg); -webkit-mask-image: radial-gradient(circle, #000 8%, rgba(0,0,0,.55) 34%, transparent 68%); mask-image: radial-gradient(circle, #000 8%, rgba(0,0,0,.55) 34%, transparent 68%); }
+.flip-card-stage.is-open .flip-rays { animation: flipRays .95s ease-out .35s both; }
+.flip-card { position: relative; z-index: 2; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateY(0deg); transition: transform .78s cubic-bezier(.22, .85, .3, 1.1); }
+.flip-card.is-open { transform: rotateY(180deg); }
+.flip-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 22px; overflow: hidden; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.flip-back { color: #fff; background: linear-gradient(150deg, #8cc2ff 0%, #5b8ff9 46%, #ff9ec4 100%); box-shadow: 0 14px 28px rgba(91, 143, 249, .3), inset 0 0 0 3px rgba(255, 255, 255, .38); }
+.flip-back::before { content: ''; position: absolute; inset: 8px; border-radius: 16px; border: 2px dashed rgba(255, 255, 255, .55); pointer-events: none; }
+.flip-back-ic { font-size: 58px; line-height: 1; animation: flipCardBob 1.5s ease-in-out infinite; filter: drop-shadow(0 6px 10px rgba(40, 70, 140, .25)); }
+.flip-back-tx { font-size: 12px; font-weight: 800; letter-spacing: .14em; opacity: .96; }
+.flip-front { transform: rotateY(180deg); background: linear-gradient(160deg, #fffdf5, #fff1f6); box-shadow: 0 14px 28px rgba(170, 130, 50, .22), inset 0 0 0 3px #ffd98a; }
+.flip-front-ic { width: 102px; height: 102px; display: flex; align-items: center; justify-content: center; font-size: 72px; line-height: 1; }
+.flip-front-ic img { width: 102px; height: 102px; object-fit: contain; display: block; filter: drop-shadow(0 8px 12px rgba(150, 100, 20, .22)); }
+.flip-front-name { font-size: 13px; font-weight: 800; color: #8a4b00; padding: 0 8px; text-align: center; }
+.flip-spark { position: absolute; z-index: 1; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #ffc85c; opacity: 0; pointer-events: none; box-shadow: 0 0 8px rgba(255, 190, 70, .8); --tx: -80px; --ty: -56px; }
+.flip-spark.s2 { --tx: 82px; --ty: -62px; background: #ff9ec4; width: 7px; height: 7px; }
+.flip-spark.s3 { --tx: -92px; --ty: 44px; background: #8cc2ff; width: 7px; height: 7px; }
+.flip-spark.s4 { --tx: 90px; --ty: 48px; background: #ffc85c; }
+.flip-spark.s5 { --tx: -34px; --ty: -96px; background: #b6e388; width: 7px; height: 7px; }
+.flip-spark.s6 { --tx: 40px; --ty: -98px; background: #ff9ec4; }
+.flip-card-stage.is-open .flip-spark { animation: flipSpark .9s ease-out .42s both; }
+.flip-card-stage.is-open .s2 { animation-delay: .48s; }
+.flip-card-stage.is-open .s3 { animation-delay: .52s; }
+.flip-card-stage.is-open .s4 { animation-delay: .46s; }
+.flip-card-stage.is-open .s5 { animation-delay: .56s; }
+.flip-card-stage.is-open .s6 { animation-delay: .6s; }
+.flip-reveal-res { text-align: center; opacity: 0; transform: translateY(8px); transition: opacity .35s ease, transform .35s ease; }
+.flip-reveal-res.on { opacity: 1; transform: translateY(0); }
+.flip-reveal-res b { font-size: 17px; font-weight: 900; color: #8a4b00; }
+.flip-reveal-res .hint { margin-top: 4px; }
+@keyframes flipRays { 0% { opacity: 0; transform: scale(.35) rotate(0deg); } 35% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06) rotate(22deg); } }
+@keyframes flipCardBob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+@keyframes flipSpark { 0% { opacity: 0; transform: translate(0, 0) scale(.3); } 25% { opacity: 1; } 70% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(1); } 100% { opacity: 0; transform: translate(calc(var(--tx) * 1.18), calc(var(--ty) * 1.18)) scale(.5); } }
+@media (prefers-reduced-motion: reduce) {
+  .flip-card { transition: none; }
+  .flip-back-ic, .flip-card-stage.is-open .flip-rays, .flip-card-stage.is-open .flip-spark { animation: none; }
+  .flip-reveal-res { transition: none; }
+}
+/* 贴纸收集册按套组分组 + 集齐奖励（20270102a） */
+.flip-st-h { flex-wrap: wrap; gap: 2px 8px; font-size: 12.5px; }
+.flip-st-h > span:first-child { color: #4b5563; font-weight: 800; }
+.flip-sets { display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow-y: auto; padding-right: 2px; }
+.flip-set { border-radius: 16px; background: #f6f8fc; padding: 10px 10px 12px; box-shadow: inset 0 0 0 1.5px rgba(180, 195, 225, .28); }
+.flip-set.hl { box-shadow: inset 0 0 0 2px #ffb84d, 0 6px 16px rgba(255, 170, 60, .18); }
+.flip-set.ready, .flip-set.claimed { background: linear-gradient(160deg, #fffaf0, #fff3ef); box-shadow: inset 0 0 0 1.5px rgba(255, 186, 90, .55); }
+.flip-set-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flip-set-n { font-size: 13.5px; font-weight: 900; color: #3b3f4d; }
+.flip-set-p { font-size: 12px; font-weight: 800; color: #8b93a5; }
+.flip-set-rw { margin-left: auto; font-size: 11.5px; font-weight: 900; padding: 2px 9px; border-radius: 999px; background: #fff2d6; color: #b45309; white-space: nowrap; }
+.flip-set-rw.done { background: #e6f7ec; color: #15803d; }
+.flip-set-bar { height: 6px; margin: 7px 0 4px; border-radius: 999px; background: rgba(160, 175, 205, .25); overflow: hidden; }
+.flip-set-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffc85c, #ff9a76); transition: width .5s ease; }
+.flip-set.claimed .flip-set-bar i { background: linear-gradient(90deg, #7bd88f, #3fbf7f); }
+.flip-set-d { font-size: 11.5px; color: #98a1b3; font-weight: 700; margin-bottom: 7px; }
+.flip-set-g { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.flip-set-g .flip-st { padding: 5px 2px; font-size: 10.5px; }
+.flip-set-g .flip-st img { width: 34px; height: 34px; }
+.flip-set-bonus { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.flip-set-bonus[hidden] { display: none; }
+.flip-set-bonus span { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 900; color: #8a4b00; background: linear-gradient(135deg, #fff2c9, #ffe0ec); box-shadow: 0 6px 14px rgba(255, 170, 90, .25); animation: hppPopIn .38s cubic-bezier(.34, 1.56, .64, 1) both; }
