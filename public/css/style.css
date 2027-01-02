@@ -2597,3 +2597,13 @@ input:focus, select:focus, textarea:focus {
 .flip-set-bonus { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .flip-set-bonus[hidden] { display: none; }
 .flip-set-bonus span { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 900; color: #8a4b00; background: linear-gradient(135deg, #fff2c9, #ffe0ec); box-shadow: 0 6px 14px rgba(255, 170, 90, .25); animation: hppPopIn .38s cubic-bezier(.34, 1.56, .64, 1) both; }
+
+/* ============================================================
+   弹窗滚动锁：任何弹窗/全屏浮层打开时锁住底层页面，防止滑动穿透
+   （app.js 的 syncScrollLock 维护 html.hpp-scroll-lock）
+   ============================================================ */
+html.hpp-scroll-lock,
+html.hpp-scroll-lock body { overflow: hidden !important; }
+html.hpp-scroll-lock body { overscroll-behavior-y: none; }
+/* 弹窗内可滚动区域：滚到头也不把滚动链式传给底层页面 */
+.modal-body { overscroll-behavior: contain; }

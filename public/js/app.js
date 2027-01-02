@@ -395,8 +395,50 @@
       act.appendChild(b);
     });
     mask.classList.remove('hidden');
+    syncScrollLock();
   }
-  function closeModal() { clearModalTimers(); document.getElementById('modal').classList.add('hidden'); }
+  function closeModal() { clearModalTimers(); document.getElementById('modal').classList.add('hidden'); syncScrollLock(); }
+
+  // ---------------- 弹窗滚动锁（防止弹窗打开时滑动穿透到底层页面） ----------------
+  // 弹窗/全屏浮层打开时给 <html> 加 hpp-scroll-lock（CSS 置 overflow hidden 锁住文档滚动），
+  // 并在非可滚区域拦截 touchmove（兜底 iOS 等 overflow hidden 挡不住触摸滚动的环境）。
+  const SCROLL_LOCK_SEL = '#modal:not(.hidden), .qn-overlay, .prz-ov, .box-ov, .ach-overlay, .lvup-ov, .evo-overlay';
+  function syncScrollLock() {
+    const html = document.documentElement;
+    if (!html) return;
+    const want = !!document.querySelector(SCROLL_LOCK_SEL);
+    if (want !== html.classList.contains('hpp-scroll-lock')) html.classList.toggle('hpp-scroll-lock', want);
+  }
+  // 触摸点是否落在弹窗内可滚动区域（能纵/横向滚就放行，让弹窗自己的内容照常滚动）
+  function inScrollableArea(el) {
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.nodeType === 1) {
+        const cs = getComputedStyle(el);
+        const canY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+        const canX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1;
+        if (canY || canX) return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+  document.addEventListener('touchmove', (e) => {
+    if (!document.documentElement.classList.contains('hpp-scroll-lock')) return;
+    if (e.touches && e.touches.length > 1) return;   // 多指手势不拦
+    if (inScrollableArea(e.target)) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  // 浮层都是动态插入/移除的，用观察器自动同步锁定状态（不依赖各弹窗逐个改开关代码）
+  (function watchScrollLock() {
+    if (window.MutationObserver) {
+      const mo = new MutationObserver(syncScrollLock);
+      mo.observe(document.body, { childList: true, subtree: true });
+      const m = document.getElementById('modal');
+      if (m) mo.observe(m, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    }
+    syncScrollLock();
+  })();
+
   async function confirmDialog(title, text) {
     return new Promise(res => {
       SFX.play('prompt');
@@ -410,7 +452,7 @@
   // 统一出口：确认 → 清本地会话 → 回登录页（不依赖 hashchange，避免移动端 WebView 不触发导致"点了没反应"）
   function clearUiState() {
     const m = document.getElementById('modal');
-    if (m) { m.classList.add('hidden'); }
+    if (m) { m.classList.add('hidden'); syncScrollLock(); }
     const mb = document.getElementById('modal-body'); if (mb) mb.innerHTML = '';
     const ma = document.getElementById('modal-actions'); if (ma) ma.innerHTML = '';
     const t = document.getElementById('toast'); if (t) t.classList.remove('show');
